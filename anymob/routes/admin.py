@@ -495,11 +495,12 @@ async def user_status(id: str, data: UserStatus, actor: UsersAdmin, request: Req
 
 @router.get("/admin/vendors")
 async def vendors(actor: StoresAdmin, db: DB, page: Page, status: str | None = None, search: str = ""):
-    query = select(Shop)
+    query = select(Shop).join(User, Shop.owner_id == User.id)
     if status:
         query = query.where(Shop.verification_status == status)
     if search:
-        query = query.where(Shop.name.ilike(f"%{search[:160]}%"))
+        needle = f"%{search[:160]}%"
+        query = query.where(or_(Shop.name.ilike(needle), Shop.slug.ilike(needle), User.full_name.ilike(needle), User.email.ilike(needle), User.phone.ilike(needle)))
     result = await paginated(db, query.order_by(Shop.created_at.desc()), page, lambda row: row)
     from anymob.services.admin_vendors import vendor_rows
 
@@ -623,7 +624,14 @@ async def catalog_queue(
     model = Product if kind == "products" else Classified
     query = select(model) if status == "all" else select(model).where(model.status == status)
     if search:
-        query = query.where((model.name if model is Product else model.title).ilike(f"%{search[:160]}%"))
+        needle = f"%{search[:160]}%"
+        query = query.where(
+            or_(
+                (model.name if model is Product else model.title).ilike(needle),
+                model.slug.ilike(needle),
+                model.description.ilike(needle),
+            )
+        )
     result = await paginated(db, query.order_by(model.created_at.desc()), page, lambda row: row)
     rows = result["items"]
     shops = (
@@ -723,11 +731,12 @@ async def moderate(
 
 @router.get("/admin/orders")
 async def orders(actor: OrdersAdmin, db: DB, page: Page, status: str | None = None, search: str = ""):
-    query = select(Order)
+    query = select(Order).join(User, Order.buyer_id == User.id).join(Shop, Order.shop_id == Shop.id)
     if status:
         query = query.where(Order.status == status)
     if search:
-        query = query.where(Order.order_number.ilike(f"%{search[:100]}%"))
+        needle = f"%{search[:100]}%"
+        query = query.where(or_(Order.order_number.ilike(needle), User.full_name.ilike(needle), User.email.ilike(needle), User.phone.ilike(needle), Shop.name.ilike(needle)))
     result = await paginated(db, query.order_by(Order.created_at.desc()), page, lambda row: row)
     return {**result, "items": await order_rows(db, result["items"])}
 
