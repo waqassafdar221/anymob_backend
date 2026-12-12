@@ -14,7 +14,7 @@ def category_view(category):
     return value
 
 
-def shop_view(shop):
+def shop_view(shop, *, public=False):
     return {
         "logo": "",
         "coverImage": "",
@@ -47,7 +47,20 @@ def shop_view(shop):
                 "verificationDraft",
             }
         },
-        **record(shop, exclude={"data", "payout_mask", "commission_override"}),
+        # Internal ownership, billing and moderation state must never be part
+        # of the public shop DTO. The admin APIs serialize their own fields.
+        **record(
+            shop,
+            exclude={"data", "payout_mask", "commission_override"}
+            | (
+                {
+                    "owner_id", "verification_status", "is_suspended", "is_deleted",
+                    "plan_id", "bank_account", "payout_account",
+                }
+                if public
+                else set()
+            ),
+        ),
     }
 
 
@@ -58,7 +71,7 @@ def ad_view(ad):
         "views": 0,
         "favorites": 0,
         "inquiries": 0,
-        **{k: v for k, v in ad.data.items() if k != "moderationFlags"},
+        **{k: v for k, v in ad.data.items() if k not in {"moderationFlags", "moderationNote"}},
         **record(ad, exclude={"schema_snapshot", "data"}),
     }
 
@@ -124,7 +137,7 @@ def visible_ads():
     )
 
 
-def product_record(product, variants):
+def product_record(product, variants, *, public=False):
     return {
         "condition": "new",
         "ptaStatus": "not_applicable",
@@ -132,17 +145,27 @@ def product_record(product, variants):
         "reviewCount": 0,
         "isFeatured": False,
         "soldCount": 0,
-        **product.data,
+        **(
+            {
+                key: value
+                for key, value in product.data.items()
+                if key not in {"moderationFlags", "moderationNote"}
+            }
+            if public
+            else product.data
+        ),
         **record(product, exclude={"data", "schema_snapshot"}),
-        "variants": [record(v) for v in variants],
+        # Keep stock for the public availability and checkout UI, but never
+        # disclose the seller's private low-stock alert threshold.
+        "variants": [record(v, exclude={"low_stock_threshold"} if public else ()) for v in variants],
     }
 
 
-async def product_view(db, product):
-    return (await product_views(db, [product]))[0]
+async def product_view(db, product, *, public=False):
+    return (await product_views(db, [product], public=public))[0]
 
 
-async def product_views(db, products) -> list[dict]:
+async def product_views(db, products, *, public=False) -> list[dict]:
     """Products with their active variants, loaded in one query for the whole list."""
     products = list(products)
     if not products:
@@ -156,7 +179,7 @@ async def product_views(db, products) -> list[dict]:
         )
     ).all():
         variants.setdefault(variant.product_id, []).append(variant)
-    return [product_record(p, variants.get(p.id, [])) for p in products]
+    return [product_record(p, variants.get(p.id, []), public=public) for p in products]
 
 
 async def resolved_schema(db, category):
@@ -373,7 +396,7 @@ async def enrich_shop(db, shop):
         .where(Product.shop_id == shop.id, Product.status == "active")
     )
     result = {
-        **shop_view(shop),
+        **shop_view(shop, public=True),
         "rating": round(float(avg or 0), 2),
         "reviewCount": count,
         "followers": followers,

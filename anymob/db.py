@@ -34,7 +34,16 @@ class Record:
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now, index=True)
 
 
-engine = create_async_engine(settings().database_url, pool_pre_ping=True, pool_size=10, max_overflow=10)
+_settings = settings()
+# Vercel may keep multiple independent workers warm. Small per-worker pools
+# prevent those workers from exhausting the hosted database connection limit.
+engine = create_async_engine(
+    _settings.database_url,
+    pool_pre_ping=True,
+    pool_size=_settings.db_pool_size,
+    max_overflow=_settings.db_max_overflow,
+    pool_recycle=1800,
+)
 Session = async_sessionmaker(engine, expire_on_commit=False)
 
 

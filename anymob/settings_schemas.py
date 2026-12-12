@@ -3,7 +3,7 @@ from typing import Literal
 
 from pydantic import EmailStr, Field, model_validator
 
-from anymob.defaults import EVENTS, PERMISSIONS, ROLES
+from anymob.defaults import DEFAULTS, EVENTS, PERMISSIONS, ROLES
 from anymob.schemas import Input, Money, Name, Rate
 
 
@@ -28,7 +28,33 @@ class Badge(Input):
     description: str = Field(max_length=250)
 
 
+class HeroSlide(Input):
+    id: str = Field(min_length=1, max_length=80)
+    image: str = Field(max_length=1000)
+    mobile_image: str = Field(default="", max_length=1000)
+    alt: str = Field(max_length=200)
+    href: str = Field(default="", max_length=500)
+    enabled: bool = True
+
+    @model_validator(mode="after")
+    def valid_slide(self):
+        for image in (self.image, self.mobile_image):
+            if image and not (
+                re.fullmatch(r"/api/v1/media/[a-zA-Z0-9-]+", image)
+                or (re.fullmatch(r"/images/[a-zA-Z0-9_ /.-]+\.(png|jpe?g|webp)", image) and ".." not in image)
+            ):
+                raise ValueError("Use an uploaded image or a local catalog image")
+        if self.href and (not self.href.startswith("/") or self.href.startswith("//") or re.search(r"[\\\s\x00-\x1f\x7f]", self.href)):
+            raise ValueError("Slide links must be local page paths")
+        if self.enabled and (not self.image or not self.alt.strip()):
+            raise ValueError("Enabled slides require an image and descriptive alt text")
+        return self
+
+
 class Homepage(Input):
+    slides: list[HeroSlide] = Field(default_factory=lambda: [HeroSlide.model_validate(s) for s in DEFAULTS["homepage"]["slides"]], max_length=4)
+    slider_autoplay: bool = True
+    slider_interval: int = Field(default=6, ge=3, le=15)
     hero_title: Name
     hero_subtitle: Name
     hero_description: str = Field(max_length=600)
@@ -42,6 +68,8 @@ class Homepage(Input):
 
     @model_validator(mode="after")
     def ordered_sections(self):
+        if len({slide.id for slide in self.slides}) != len(self.slides):
+            raise ValueError("Slide IDs must be unique")
         if len({s.id for s in self.sections}) != 5:
             raise ValueError("Include each homepage section once")
         if len(set(self.pinned_store_ids)) != len(self.pinned_store_ids) or len(

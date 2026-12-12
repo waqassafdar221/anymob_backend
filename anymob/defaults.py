@@ -40,6 +40,13 @@ DEFAULTS = {
         "currencyFormat": "symbol",
     },
     "homepage": {
+        "slides": [
+            {"id": "phones", "image": "/images/products/iphone-15-pro-max.png", "mobileImage": "", "alt": "Explore mobile phones on AnyMob", "href": "/phones", "enabled": True},
+            {"id": "tablets", "image": "/images/products/tablet-1.png", "mobileImage": "", "alt": "Discover tablets and devices from local shops", "href": "/shops", "enabled": True},
+            {"id": "accessories", "image": "/images/products/buds-1.png", "mobileImage": "", "alt": "Browse accessories and the latest deals", "href": "/deals", "enabled": True},
+        ],
+        "sliderAutoplay": True,
+        "sliderInterval": 6,
         "heroTitle": "Find your next phone",
         "heroSubtitle": "Trusted local stores",
         "heroDescription": "Shop phones, tablets and accessories",

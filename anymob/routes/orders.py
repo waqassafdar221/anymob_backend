@@ -33,7 +33,7 @@ async def cart(actor: Actor, db: DB):
                 **record(row),
                 "available": bool(product and variant.is_active and variant.stock >= row.quantity),
                 "variant": record(variant),
-                "product": await product_view(db, product) if product else None,
+                "product": await product_view(db, product, public=True) if product else None,
             }
         )
     return result

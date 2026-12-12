@@ -43,7 +43,7 @@ from anymob.schemas import Input, Name, Note, OrderTransition, Rate, ReturnActio
 from anymob.security import hash_password, permission, throttle
 from anymob.services.admin_orders import order_dossier, order_rows, return_view
 from anymob.services.admin_reports import AUDIT_TYPES
-from anymob.services.catalog import product_views, shop_view, visible_products, visible_shops
+from anymob.services.catalog import validate_media, product_views, shop_view, visible_products, visible_shops
 from anymob.services.commerce import TRANSITIONS, notify, transition_order
 from anymob.settings_schemas import SETTINGS
 
@@ -89,10 +89,10 @@ async def homepage(db: DB):
             visible_shops()
             .where(or_(Shop.is_featured.is_(True), Shop.id.in_(cfg["pinnedStoreIds"])))
             .order_by(Shop.created_at.desc())
-            .limit(100)
+            .limit(12)
         )
     ).all()
-    products = (await db.scalars(visible_products().order_by(Product.created_at.desc()).limit(100))).all()
+    products = (await db.scalars(visible_products().order_by(Product.created_at.desc()).limit(12))).all()
 
     def pins(rows, ids):
         rank = {id: index for index, id in enumerate(ids)}
@@ -139,6 +139,11 @@ async def save_settings(section: str, data: SettingInput, actor: SettingsAdmin, 
         fail(409, "Settings changed; reload before saving")
     before = record(row) if row else None
     if section == "homepage":
+        previous = await config(db, "homepage")
+        previous_images = {slide.get(key) for slide in previous.get("slides", []) for key in ("image", "mobileImage")}
+        new_uploads = {image for slide in parsed.slides for image in (slide.image, slide.mobile_image)
+                       if image.startswith("/api/v1/media/") and image not in previous_images}
+        await validate_media(db, actor.id, new_uploads)
         for id in parsed.pinned_store_ids:
             if not await db.scalar(visible_shops().where(Shop.id == id)):
                 fail(422, "Pinned stores must be public")

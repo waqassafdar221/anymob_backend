@@ -148,7 +148,7 @@ async def products(
         Product.id,
     )
     result = await paginated(db, query, page, lambda row: row)
-    result["items"] = await product_views(db, result["items"])
+    result["items"] = await product_views(db, result["items"], public=True)
     return result
 
 
@@ -162,7 +162,7 @@ async def product(id: str, db: DB, shop_slug: str | None = Query(None, alias="sh
         fail(404, "Product not found")
     if len(rows) > 1:
         fail(422, "Specify the store slug for this product")
-    return await product_view(db, rows[0])
+    return await product_view(db, rows[0], public=True)
 
 
 @router.get("/ads")
@@ -530,7 +530,7 @@ async def search_catalog(
     )
     shops_query = visible_shops().where(Shop.name.ilike(f"%{q}%"))
     return {
-        "products": await product_views(db, (await db.scalars(products_query.limit(limit))).all()),
+        "products": await product_views(db, (await db.scalars(products_query.limit(limit))).all(), public=True),
         "ads": [
             record(a, exclude={"schema_snapshot"}) for a in (await db.scalars(ads_query.limit(limit))).all()
         ],
