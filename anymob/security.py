@@ -86,6 +86,8 @@ def decode_token(token: str, kind="access"):
 
 
 async def create_session(db, user, response, *, family=None, mfa=False):
+    if user.role == "vendor" and not user.is_verified:
+        fail(403, "Verify your email before signing in. Use the email code tab to receive a verification code.")
     refresh = secrets.token_urlsafe(48)
     session = AuthSession(
         id=uid(),
@@ -147,6 +149,8 @@ async def current_user(
         user.status, user.suspended_until = "active", None
     if user.status != "active":
         fail(403, "This account is suspended or banned")
+    if user.role == "vendor" and not user.is_verified:
+        fail(403, "Verify your email before accessing the vendor dashboard. Sign in using an emailed code.")
     # Admin sessions count only once the emailed sign-in code has been entered.
     if user.role == "admin" and not auth.mfa_verified:
         fail(403, "Admin second-factor verification is required")

@@ -125,9 +125,43 @@ async def admin_challenge(db, user):
     }
 
 
+async def queue_challenge(db, identifier: str, purpose: str):
+    """Persist an expiring code and its delivery together with the account change."""
+    from anymob.config import settings
+
+    sms = "@" not in identifier
+    code = str(secrets.randbelow(1000000)).zfill(6)
+    await db.execute(
+        update(Challenge)
+        .where(Challenge.identifier == identity(identifier), Challenge.purpose == purpose)
+        .values(consumed=True)
+    )
+    challenge = Challenge(
+        identifier=identity(identifier),
+        purpose=purpose,
+        token_hash=digest(code + settings().secret_key),
+        expires_at=now() + timedelta(minutes=10),
+    )
+    db.add(challenge)
+    db.add(
+        Outbox(
+            kind="sms" if sms else "email",
+            payload={
+                "to": identity(identifier),
+                "subject": "Your AnyMob verification code",
+                "body": f"Your code is {code}. It expires in 10 minutes.",
+            },
+            event_key="challenge:" + uid(),
+            available_at=now(),
+        )
+    )
+
+
 async def sign_in(db, user, response):
     if user.status != "active":
         fail(403, "This account is not active")
+    if user.role == "vendor" and not user.is_verified:
+        fail(403, "Verify your email before signing in. Use the email code tab to receive a verification code.")
     if user.role == "admin":
         return await admin_challenge(db, user)
     if user.mfa_enabled:
@@ -195,6 +229,10 @@ async def register(data: Register, request: Request, response: Response, db: DB)
                 },
             )
         )
+    if user.role == "vendor":
+        await throttle("challenge:" + user.email, 3, 300)
+        await queue_challenge(db, user.email, "login")
+        return {"verificationRequired": True, "email": user.email}
     return {"token": await create_session(db, user, response), "user": record(user)}
 
 
@@ -270,31 +308,7 @@ async def request_challenge(data: ChallengeRequest, request: Request, db: DB):
     # Admins sign in with their password and then an emailed code, never a code alone.
     passwordless_admin = user is not None and user.role == "admin" and data.purpose == "login"
     if user and user.status == "active" and not passwordless_admin:
-        code = str(secrets.randbelow(1000000)).zfill(6)
-        await db.execute(
-            update(Challenge)
-            .where(Challenge.identifier == identity(data.identifier), Challenge.purpose == data.purpose)
-            .values(consumed=True)
-        )
-        challenge = Challenge(
-            identifier=identity(data.identifier),
-            purpose=data.purpose,
-            token_hash=digest(code + settings().secret_key),
-            expires_at=now() + timedelta(minutes=10),
-        )
-        db.add(challenge)
-        db.add(
-            Outbox(
-                kind="sms" if sms else "email",
-                payload={
-                    "to": identity(data.identifier),
-                    "subject": "Your AnyMob verification code",
-                    "body": f"Your code is {code}. It expires in 10 minutes.",
-                },
-                event_key="challenge:" + uid(),
-                available_at=now(),
-            )
-        )
+        await queue_challenge(db, data.identifier, data.purpose)
     return {"message": "If an active account matches, a code will be sent.", "expiresInSeconds": 600}
 
 
@@ -333,7 +347,9 @@ async def verify_challenge(data: ChallengeVerify, request: Request, response: Re
             user.is_verified = True
             challenge.consumed = True
             return {"passwordReset": True, "signInAt": "/admin/login"}
-    user.is_verified = True
+    # A phone code must not satisfy a vendor's email-verification requirement.
+    if "@" in data.identifier or user.role != "vendor":
+        user.is_verified = True
     challenge.consumed = True
     return await sign_in(db, user, response)
 

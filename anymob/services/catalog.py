@@ -54,7 +54,7 @@ def shop_view(shop, *, public=False):
             exclude={"data", "payout_mask", "commission_override"}
             | (
                 {
-                    "owner_id", "verification_status", "is_suspended", "is_deleted",
+                    "owner_id", "is_suspended", "is_deleted",
                     "plan_id", "bank_account", "payout_account",
                 }
                 if public
