@@ -536,6 +536,13 @@ class Outbox(Record, Base):
     last_error: Mapped[str | None] = mapped_column(Text)
 
 
+class TrafficPageView(Record, Base):
+    __tablename__ = "traffic_page_views"
+    visitor_hash: Mapped[str] = mapped_column(String(64))
+    path: Mapped[str] = mapped_column(String(500))
+    __table_args__ = (Index("ix_traffic_day_visitor", "created_at", "visitor_hash"),)
+
+
 class AnalyticsEvent(Record, Base):
     __tablename__ = "analytics_events"
     shop_id: Mapped[str] = mapped_column(ForeignKey("shops.id"), index=True)

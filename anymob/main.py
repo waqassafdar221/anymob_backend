@@ -26,6 +26,7 @@ from anymob.routes import (
     reports,
     returns,
     social,
+    traffic,
 )
 
 logger = logging.getLogger("anymob")
@@ -145,6 +146,7 @@ for router in [
     social.router,
     media.router,
     analytics.router,
+    traffic.router,
     serverless.router,
 ]:
     app.include_router(router, prefix="/api/v1")
