@@ -1,11 +1,13 @@
 """Relational financial/ownership boundaries; JSONB for versioned catalog and UI settings."""
 
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     CheckConstraint,
+    Date,
     DateTime,
     ForeignKey,
     Index,
@@ -541,6 +543,13 @@ class TrafficPageView(Record, Base):
     visitor_hash: Mapped[str] = mapped_column(String(64))
     path: Mapped[str] = mapped_column(String(500))
     __table_args__ = (Index("ix_traffic_day_visitor", "created_at", "visitor_hash"),)
+
+
+class TrafficDailyTotal(Base):
+    __tablename__ = "traffic_daily_totals"
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    page_views: Mapped[int] = mapped_column(BigInteger)
+    unique_visitors: Mapped[int] = mapped_column(BigInteger)
 
 
 class AnalyticsEvent(Record, Base):

@@ -2,24 +2,25 @@
 
 import re
 from collections import Counter
-from datetime import datetime, time, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Annotated, Literal
 from uuid import UUID
 from zoneinfo import ZoneInfo
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import field_validator
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
-from sqlalchemy import func, select
+from sqlalchemy import func, select, union_all
 from sqlalchemy.dialects.postgresql import insert
 
-from anymob.common import DB, client_ip, digest
+from anymob.common import DB, client_ip, digest, fail
 from anymob.config import settings
 from anymob.db import now
-from anymob.models import TrafficPageView
+from anymob.models import TrafficDailyTotal, TrafficPageView
 from anymob.schemas import Input
 from anymob.security import check_origin, permission, throttle
+from anymob.services.traffic import traffic_day
 
 router = APIRouter(tags=["Traffic"])
 Admin = Annotated[object, Depends(permission())]
@@ -80,6 +81,59 @@ return 1
 """
 )
 READ_PRESENCE = PRUNE + "return redis.call('HVALS', KEYS[2])"
+
+
+@router.get("/admin/traffic/history")
+async def history(
+    actor: Admin,
+    db: DB,
+    start_date: Annotated[date, Query(alias="startDate")],
+    end_date: Annotated[date, Query(alias="endDate")],
+    group_by: Annotated[Literal["day", "month"], Query(alias="groupBy")] = "day",
+):
+    today = now().astimezone(PKT).date()
+    limit = 366 if group_by == "day" else 3660
+    if end_date < start_date or (end_date - start_date).days >= limit:
+        fail(422, f"Choose an ordered date range of at most {limit} days")
+    if end_date > today:
+        fail(422, "The end date cannot be in the future")
+    start = datetime.combine(start_date, time.min, PKT)
+    end = datetime.combine(end_date + timedelta(days=1), time.min, PKT)
+    day = traffic_day()
+    # A single statement sees either the archived or raw rows during cron's
+    # atomic move, so reports cannot lose or double-count a day's traffic.
+    daily = union_all(
+        select(
+            day.label("day"),
+            func.count().label("page_views"),
+            func.count(func.distinct(TrafficPageView.visitor_hash)).label("unique_visitors"),
+        ).where(TrafficPageView.created_at >= start, TrafficPageView.created_at < end).group_by(day),
+        select(TrafficDailyTotal.day, TrafficDailyTotal.page_views, TrafficDailyTotal.unique_visitors)
+        .where(TrafficDailyTotal.day >= start_date, TrafficDailyTotal.day <= end_date),
+    ).subquery()
+    rows = (await db.execute(select(
+        daily.c.day, func.sum(daily.c.page_views), func.sum(daily.c.unique_visitors),
+    ).group_by(daily.c.day))).all()
+    buckets = {}
+    cursor = start_date
+    while cursor <= end_date:
+        key = cursor.isoformat() if group_by == "day" else cursor.strftime("%Y-%m")
+        buckets.setdefault(key, {"period": key, "pageViews": 0, "dailyVisitors": 0})
+        cursor += timedelta(days=1)
+    for day_value, views, visitors in rows:
+        key = day_value.isoformat() if group_by == "day" else day_value.strftime("%Y-%m")
+        buckets[key]["pageViews"] += int(views)
+        buckets[key]["dailyVisitors"] += int(visitors)
+    periods = list(buckets.values())
+    return {
+        "timezone": "Asia/Karachi",
+        "startDate": start_date.isoformat(), "endDate": end_date.isoformat(), "groupBy": group_by,
+        "totals": {
+            "pageViews": sum(row["pageViews"] for row in periods),
+            "dailyVisitors": sum(row["dailyVisitors"] for row in periods),
+        },
+        "periods": periods,
+    }
 
 
 @router.post("/traffic/events", status_code=202)

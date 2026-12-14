@@ -138,15 +138,13 @@ async def drain_outbox():
 
 
 async def lifecycle():
-    from sqlalchemy import delete
-
     from anymob.common import config, record
-    from anymob.models import TrafficPageView
     from anymob.schemas import OrderTransition
     from anymob.services.commerce import cancel_order, transition_order
+    from anymob.services.traffic import archive_traffic
 
     async with Session.begin() as db:
-        await db.execute(delete(TrafficPageView).where(TrafficPageView.created_at < now() - timedelta(days=30)))
+        await archive_traffic(db)
         rules = await config(db, "commerce")
         await db.execute(
             update(Classified)
