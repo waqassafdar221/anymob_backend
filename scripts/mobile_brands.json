@@ -1,0 +1,159 @@
+[
+  {
+    "name": "Samsung",
+    "slug": "samsung",
+    "sourcePage": "https://www.samsung.com/us/about-us/brand-identity/logo/",
+    "sourceAsset": "https://images.samsung.com/is/image/samsung/assets/us/about-us/brand/logo/mo/360_197_1.png?$720_N_PNG$",
+    "asset": "samsung.png",
+    "contentType": "image/png",
+    "sha256": "b44169c9adae952ca8fbe2560717ce53035a0c51024c78b17683fa1f8d89e06c"
+  },
+  {
+    "name": "Infinix",
+    "slug": "infinix",
+    "sourcePage": "https://pk.infinixmobility.com/",
+    "sourceAsset": "https://pk.infinixmobility.com/#header-logo",
+    "asset": "infinix.svg",
+    "contentType": "image/svg+xml",
+    "sha256": "0664895ff9419f5571ab8ee6e1be502fdab798a460738c159ef28a3ddb8ee7fb",
+    "assetNotes": "Official header vector; standalone monochrome version for a light background."
+  },
+  {
+    "name": "Vivo",
+    "slug": "vivo",
+    "sourcePage": "https://www.vivo.com/pk",
+    "sourceAsset": "https://www.vivo.com/pk#header-logo",
+    "asset": "vivo.svg",
+    "contentType": "image/svg+xml",
+    "sha256": "77562698e3af64537ddd423afe309dc5206cf7939eedf5ed97dccdb8fad3e190",
+    "assetNotes": "Official header vector; standalone monochrome version for a light background."
+  },
+  {
+    "name": "Oppo",
+    "slug": "oppo",
+    "sourcePage": "https://www.oppo.com/pk/",
+    "sourceAsset": "https://www.oppo.com/pk/#header-logo",
+    "asset": "oppo.svg",
+    "contentType": "image/svg+xml",
+    "sha256": "e92c9f413f30673b8b778f6597a08460df89b67fde9920250e6dc5dff762354c",
+    "assetNotes": "Official header vector; standalone monochrome version for a light background."
+  },
+  {
+    "name": "Xiaomi (Redmi / Poco)",
+    "slug": "xiaomi",
+    "sourcePage": "https://www.mi.com/global/",
+    "sourceAsset": "https://i02.appmifile.com/i18n/images/pwa/maskable-192x192.png",
+    "asset": "xiaomi.png",
+    "contentType": "image/png",
+    "sha256": "4e1f832af14ad8140676c3dad223f9906c13c6c0c6180cd951cfa6ed2cf41293"
+  },
+  {
+    "name": "Apple (iPhone)",
+    "slug": "apple",
+    "sourcePage": "https://www.apple.com/",
+    "sourceAsset": "https://www.apple.com/ac/structured-data/images/knowledge_graph_logo.png",
+    "asset": "apple.png",
+    "contentType": "image/png",
+    "sha256": "4ea439d373443bf940df4c21ddfbd479fcaf3ecbe61928fa16004c67c28834cd"
+  },
+  {
+    "name": "Tecno",
+    "slug": "tecno",
+    "sourcePage": "https://www.tecno.com/",
+    "sourceAsset": "https://d13pvy8xd75yde.cloudfront.net/global/x_new/logo.svg",
+    "asset": "tecno.svg",
+    "contentType": "image/svg+xml",
+    "sha256": "2aebbf8c8454bb18a5a002f4397d7d5e45917bbdf82ed03d163acb5a32ceb248"
+  },
+  {
+    "name": "Realme",
+    "slug": "realme",
+    "sourcePage": "https://www.realme.com/pk/",
+    "sourceAsset": "https://image01.realme.net/general/20240111/1704959188441eb3c2cc816e9406bb0a11105437907b0.png",
+    "asset": "realme.png",
+    "contentType": "image/png",
+    "sha256": "ad7b4342680f8e706441bc5498a172aa056aa3d020fa448bf7e2da93ffacd401"
+  },
+  {
+    "name": "itel",
+    "slug": "itel",
+    "sourcePage": "https://www.itel-life.com/",
+    "sourceAsset": "https://www.itel-life.com/fileadmin/assets/img/pub/itel-logo.svg",
+    "asset": "itel.svg",
+    "contentType": "image/svg+xml",
+    "sha256": "6f98b24b23465081b5d0f0ed43bf4fbba5637cb704298b7d6b4b738358e6a9a4"
+  },
+  {
+    "name": "Honor",
+    "slug": "honor",
+    "sourcePage": "https://www.honor.com/global/",
+    "sourceAsset": "https://www-file.honor.com/content/dam/honor/common/logo/honor-logo-black.svg",
+    "asset": "honor.svg",
+    "contentType": "image/svg+xml",
+    "sha256": "d99021bdd6f4a4ac78c88e27a9dfc74537a2e16d4c1cf9fb29b559f39ee18e0e"
+  },
+  {
+    "name": "Huawei",
+    "slug": "huawei",
+    "sourcePage": "https://consumer.huawei.com/en/",
+    "sourceAsset": "https://consumer.huawei.com/dam/content/dam/huawei-cbg-site/common/huawei-logo.png",
+    "asset": "huawei.png",
+    "contentType": "image/png",
+    "sha256": "0278d182b0ef44b7c4fe048f5a0728b637b08c7f971e81d29e3df78eb01f3479"
+  },
+  {
+    "name": "Sparx",
+    "slug": "sparx",
+    "sourcePage": "https://sparx.pk/",
+    "sourceAsset": "https://sparx.pk/cdn/shop/files/Sparx_1_1.png?v=1719384718&width=600",
+    "asset": "sparx.png",
+    "contentType": "image/png",
+    "sha256": "04e2ff846148fbc58a67f43fe778ebadd180a435e215a63efc6df8b1f4eb415d"
+  },
+  {
+    "name": "Dcode",
+    "slug": "dcode",
+    "sourcePage": "https://dcode.com.pk/",
+    "sourceAsset": "https://dcode.com.pk/storage/detail_images/logo.png",
+    "asset": "dcode.png",
+    "contentType": "image/png",
+    "sha256": "9166ae547af4012f196f6f8eb13109bf6e54bae14d9e743cb6dda47448abcf2c"
+  },
+  {
+    "name": "VGO TEL",
+    "slug": "vgo-tel",
+    "sourcePage": "https://vgotel.com/",
+    "sourceAsset": "https://vgotel.com/cdn/shop/files/logo-dark_150x.svg?v=1756896361",
+    "asset": "vgo-tel.svg",
+    "contentType": "image/svg+xml",
+    "sha256": "5e537824b8dacd5e5d734883fad7936645d25291d08f082df79322b51e153784",
+    "assetNotes": "Official vector; embedded CSS fill rules converted to SVG presentation attributes."
+  },
+  {
+    "name": "QMobile",
+    "slug": "qmobile",
+    "sourcePage": "https://qmobile.com.pk/",
+    "sourceAsset": "https://qmobile.com.pk/cdn/shop/files/QM_Logo_web.png?v=1683898476&width=600",
+    "asset": "qmobile.png",
+    "contentType": "image/png",
+    "sha256": "f6c58868306647aea9a88fcca38ff6dec843e214a2e6cc215f1fea0cd4f0d466"
+  },
+  {
+    "name": "Google Pixel",
+    "slug": "google-pixel",
+    "sourcePage": "https://store.google.com/",
+    "sourceAsset": "https://www.gstatic.com/images/branding/product/2x/googleg_96dp.png",
+    "asset": "google-pixel.png",
+    "contentType": "image/png",
+    "sha256": "d9ad8ab348dcf98cdf293f4b6ea8f558bf760298368bfa81e5468cf52b8803cd"
+  },
+  {
+    "name": "OnePlus",
+    "slug": "oneplus",
+    "sourcePage": "https://www.oneplus.com/global/press-resources",
+    "sourceAsset": "https://image01.oneplus.net/shop/201901/08/1426/e05253b75ae04ee253d7204f3fa9ea58.png",
+    "asset": "oneplus.png",
+    "contentType": "image/png",
+    "sha256": "828074d9121521e9d7f0d1526fe6c931cc0830381737e380767cb91e353263e1"
+  }
+]
