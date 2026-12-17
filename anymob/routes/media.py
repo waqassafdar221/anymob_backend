@@ -69,6 +69,32 @@ async def initiate_upload(data: UploadInput, actor: Actor, db: DB):
     return {"upload": record(row), "put": {"url": url, "headers": {"Content-Type": data.content_type}}}
 
 
+@router.put("/uploads/{id}/content")
+async def upload_content(id: str, request: Request, actor: Actor, db: DB):
+    """Same-origin fallback for browsers that cannot PUT directly to object storage."""
+    row = await get(db, Upload, id, lock=True)
+    if row.owner_id != actor.id or row.status != "pending":
+        fail(404, "Upload not found")
+
+    content_type = request.headers.get("content-type", "").split(";", 1)[0].strip().lower()
+    if content_type not in {"image/jpeg", "image/png", "image/webp"}:
+        fail(422, "Only JPEG, PNG or WebP photos can use this upload route")
+    body = await request.body()
+    if not body or len(body) > 2 * 1024 * 1024:
+        fail(413, "The fallback photo must be smaller than 2 MB")
+
+    await run_in_threadpool(
+        s3().put_object,
+        Bucket=settings().s3_bucket,
+        Key=row.object_key,
+        Body=body,
+        ContentType=content_type,
+    )
+    row.content_type = content_type
+    row.size = len(body)
+    return {"ok": True}
+
+
 @router.post("/uploads/{id}/complete")
 async def complete_upload(id: str, actor: Actor, db: DB):
     row = await get(db, Upload, id, lock=True)
