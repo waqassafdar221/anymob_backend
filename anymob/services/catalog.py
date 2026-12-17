@@ -285,6 +285,18 @@ async def save_product(db, actor, shop, data, existing=None):
     )
     if len({v.sku for v in data.variants}) != len(data.variants):
         fail(422, "Variant SKUs must be unique")
+    requested_skus = [variant.sku.strip() for variant in data.variants]
+    duplicate_sku = await db.scalar(
+        select(Variant.sku)
+        .join(Product, Product.id == Variant.product_id)
+        .where(
+            Variant.sku.in_(requested_skus),
+            Product.id != (existing.id if existing else ""),
+        )
+        .limit(1)
+    )
+    if duplicate_sku:
+        fail(409, f"SKU ‘{duplicate_sku}’ is already in use by another product. Choose a different SKU.")
     combinations = set()
     for variant in data.variants:
         if set(variant.attributes) != set(variant_keys):
