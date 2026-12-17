@@ -1,3 +1,4 @@
+import secrets
 from datetime import timedelta
 from typing import Annotated
 
@@ -264,8 +265,14 @@ async def create_ad(data: ClassifiedInput, actor: Actor, db: DB):
     await throttle("ad-create:" + actor.id, 20, 3600)
     fields, _, status, flags = await prepare_listing(db, actor, data)
     rules = await config(db, "catalog")
+    slug = data.slug
+    await advisory_lock(db, f"classified:slug:{slug}")
+    if await db.scalar(select(Classified.id).where(Classified.slug == slug).limit(1)):
+        slug = f"{slug[:220]}-{secrets.token_hex(6)}"
+        await advisory_lock(db, f"classified:slug:{slug}")
     row = Classified(
-        **data.model_dump(exclude={"negotiable", "price_type", "condition", "status"}),
+        **data.model_dump(exclude={"negotiable", "price_type", "condition", "status", "slug"}),
+        slug=slug,
         seller_id=actor.id,
         status=status,
         schema_snapshot=fields,
