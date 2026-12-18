@@ -92,6 +92,8 @@ DEFAULTS = {
     },
     "revenue": {"defaultCommission": 0.05},
     "maintenance": {"enabled": False, "message": "We will be back shortly."},
+    # Promotional popups shown on the public site; managed in Admin → Settings → Popups.
+    "popups": {"items": []},
     "team": {
         "permissions": {role: {p: p in allowed for p in PERMISSIONS} for role, allowed in ROLES.items()}
     },

@@ -27,6 +27,7 @@ from anymob.models import (
     AuthSession,
     Category,
     Classified,
+    Coupon,
     InternalNote,
     Invitation,
     Order,
@@ -63,11 +64,44 @@ def super_admin(actor):
         fail(403, "Super Admin access required")
 
 
+async def live_popups(db) -> dict:
+    """Popups visitors may see now: enabled, within their dates (Pakistan time) and, when they
+    promote a coupon, only while it is redeemable. Drafts and upcoming codes are never sent."""
+    from zoneinfo import ZoneInfo
+
+    today = now().astimezone(ZoneInfo("Asia/Karachi")).date().isoformat()
+    live = [
+        p
+        for p in (await config(db, "popups")).get("items", [])
+        if p.get("enabled")
+        and (not p.get("startDate") or p["startDate"] <= today)
+        and (not p.get("endDate") or today <= p["endDate"])
+    ]
+    codes = {p["couponCode"] for p in live if p.get("couponCode")}
+    if codes:
+        redeemable = set(
+            (
+                await db.scalars(
+                    select(Coupon.code).where(
+                        Coupon.code.in_(codes),
+                        Coupon.is_active.is_(True),
+                        Coupon.valid_from <= now(),
+                        Coupon.valid_to > now(),
+                        or_(Coupon.usage_limit.is_(None), Coupon.used_count < Coupon.usage_limit),
+                    )
+                )
+            ).all()
+        )
+        live = [p for p in live if not p.get("couponCode") or p["couponCode"] in redeemable]
+    return {"items": live}
+
+
 @router.get("/settings/public")
 async def public_settings(db: DB):
     commerce = await config(db, "commerce")
     return {
         **{key: await config(db, key) for key in ["general", "homepage", "maintenance"]},
+        "popups": await live_popups(db),
         "commerce": {
             key: commerce[key]
             for key in [
@@ -150,6 +184,17 @@ async def save_settings(section: str, data: SettingInput, actor: SettingsAdmin, 
         for id in parsed.pinned_product_ids:
             if not await db.scalar(visible_products().where(Product.id == id)):
                 fail(422, "Pinned products must be public")
+    if section == "popups":
+        previous_images = {popup.get("image") for popup in (await config(db, "popups")).get("items", [])}
+        await validate_media(
+            db,
+            actor.id,
+            {p.image for p in parsed.items if p.image.startswith("/api/v1/media/") and p.image not in previous_images},
+        )
+        codes = {p.coupon_code for p in parsed.items if p.coupon_code}
+        known = set((await db.scalars(select(Coupon.code).where(Coupon.code.in_(codes)))).all()) if codes else set()
+        if missing := sorted(codes - known):
+            fail(422, f"No coupon with the code {missing[0]}. Create it under Plans & Commission first.")
     row = row or Setting(key=section, version=0)
     row.value, row.version = parsed.model_dump(mode="json", by_alias=True), row.version + 1
     # Monetary JSON values are decimal strings; consumers parse them with Decimal.

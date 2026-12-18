@@ -205,6 +205,72 @@ class Maintenance(Input):
         return self
 
 
+LOCAL_IMAGE = r"/api/v1/media/[a-zA-Z0-9-]+"
+CATALOG_IMAGE = r"/images/[a-zA-Z0-9_ /.-]+\.(png|jpe?g|webp)"
+
+
+def local_link(href: str) -> bool:
+    return href.startswith("/") and not href.startswith("//") and not re.search(r"[\\\s\x00-\x1f\x7f]", href)
+
+
+class Popup(Input):
+    """A promotional popup on the public site: one shows per visit, the first eligible in list order."""
+
+    id: str = Field(min_length=1, max_length=80)
+    enabled: bool = False
+    title: str = Field(default="", max_length=120)
+    message: str = Field(default="", max_length=500)
+    image: str = Field(default="", max_length=1000)
+    # A coupon from Admin → Plans & Commission; the popup hides while it is not redeemable.
+    coupon_code: str = Field(default="", max_length=40)
+    button_label: str = Field(default="", max_length=40)
+    button_href: str = Field(default="", max_length=500)
+    # Inclusive Pakistan-time dates; blank means no limit.
+    start_date: str = Field(default="", max_length=10)
+    end_date: str = Field(default="", max_length=10)
+    pages: Literal["all", "home"] = "all"
+    audience: Literal["everyone", "guests"] = "everyone"
+    frequency: Literal["once", "daily", "session"] = "once"
+    delay_seconds: int = Field(default=3, ge=0, le=60)
+
+    @model_validator(mode="after")
+    def valid_popup(self):
+        from datetime import date
+
+        if self.image and not (
+            re.fullmatch(LOCAL_IMAGE, self.image) or (re.fullmatch(CATALOG_IMAGE, self.image) and ".." not in self.image)
+        ):
+            raise ValueError("Use an uploaded image for the popup")
+        self.coupon_code = self.coupon_code.upper()
+        if self.coupon_code and not re.fullmatch(r"[A-Z0-9_-]{2,40}", self.coupon_code):
+            raise ValueError("Coupon codes use 2–40 letters, numbers, hyphens or underscores")
+        if bool(self.button_label) != bool(self.button_href):
+            raise ValueError("A popup button needs both a label and a link")
+        if self.button_href and not local_link(self.button_href):
+            raise ValueError("Popup buttons must link to a page on this site")
+        for value in (self.start_date, self.end_date):
+            if value:
+                try:
+                    date.fromisoformat(value)
+                except ValueError:
+                    raise ValueError("Popup dates must use YYYY-MM-DD") from None
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValueError("A popup cannot end before it starts")
+        if self.enabled and not self.title:
+            raise ValueError("Enabled popups need a title")
+        return self
+
+
+class Popups(Input):
+    items: list[Popup] = Field(default_factory=list, max_length=10)
+
+    @model_validator(mode="after")
+    def unique_ids(self):
+        if len({popup.id for popup in self.items}) != len(self.items):
+            raise ValueError("Popup IDs must be unique")
+        return self
+
+
 class Revenue(Input):
     default_commission: Rate
 
@@ -218,4 +284,5 @@ SETTINGS = {
     "team": Team,
     "maintenance": Maintenance,
     "revenue": Revenue,
+    "popups": Popups,
 }
