@@ -1,14 +1,14 @@
 from typing import Literal
 
 from fastapi import APIRouter, Request
-from pydantic import Field, model_validator
+from pydantic import Field, field_validator, model_validator
 from sqlalchemy import delete, select, update
 
 from anymob.common import DB, advisory_lock, audit, config, fail, get, owned_shop, record
 from anymob.db import now
-from anymob.models import Address, Preference, Shop, Upload, User
-from anymob.schemas import AddressInput, Input, Method, Money, Name
-from anymob.security import Actor, encrypt
+from anymob.models import Address, AuthSession, Preference, Shop, Upload, User
+from anymob.schemas import AddressInput, Input, Method, Money, Name, phone_number
+from anymob.security import Actor, encrypt, hash_password, throttle, verify_password
 from anymob.services.catalog import shop_view, validate_media
 
 router = APIRouter(tags=["Accounts and stores"])
@@ -66,14 +66,61 @@ class Profile(Input):
     full_name: Name
     city: Name
     avatar: str = Field(default="", max_length=1000)
+    # Optional: omitted or unchanged keeps the current number.
+    phone: str | None = None
+    # The phone number is a sign-in identifier, so changing it needs the password.
+    current_password: str | None = Field(default=None, max_length=128)
+
+    @field_validator("phone")
+    @classmethod
+    def valid_phone(cls, value):
+        return None if value is None else phone_number(value)
 
 
 @router.patch("/me")
 async def profile(data: Profile, actor: Actor, db: DB):
-    if data.avatar:
+    from anymob.routes.auth import account_view
+
+    # Only a newly chosen photo must be the member's own upload; the current one is kept as it is.
+    if data.avatar and data.avatar != actor.avatar:
         await validate_media(db, actor.id, [data.avatar])
+    if data.phone and data.phone != actor.phone:
+        await throttle("phone-change:" + actor.id, 5, 3600)
+        if not data.current_password or not verify_password(actor.password_hash, data.current_password):
+            fail(422, "Enter your current password to change your phone number")
+        await advisory_lock(db, "phone:" + data.phone)
+        if await db.scalar(select(User.id).where(User.phone == data.phone, User.id != actor.id).limit(1)):
+            fail(409, "Another account already uses this phone number")
+        actor.phone = data.phone
     actor.full_name, actor.city, actor.avatar = data.full_name, data.city, data.avatar
-    return record(actor)
+    return await account_view(db, actor)
+
+
+class PasswordChange(Input):
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=10, max_length=128)
+
+
+@router.post("/me/password")
+async def change_password(data: PasswordChange, actor: Actor, request: Request, db: DB):
+    await throttle("password-change:" + actor.id, 5, 900)
+    # 422 rather than 401: the session is fine, only the typed password is wrong.
+    if not verify_password(actor.password_hash, data.current_password):
+        fail(422, "Your current password is not correct")
+    if data.new_password == data.current_password:
+        fail(422, "Choose a new password that is different from your current one")
+    actor.password_hash = hash_password(data.new_password)
+    # Sign out every other device; this one stays signed in.
+    await db.execute(
+        update(AuthSession)
+        .where(
+            AuthSession.user_id == actor.id,
+            AuthSession.id != request.state.session.id,
+            AuthSession.revoked_at.is_(None),
+        )
+        .values(revoked_at=now())
+    )
+    return {"ok": True}
 
 
 class Delivery(Input):

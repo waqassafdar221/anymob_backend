@@ -172,15 +172,23 @@ async def ads(
     page: Page,
     search: str = "",
     category_id: str | None = Query(None, alias="categoryId"),
+    brand_id: str | None = Query(None, alias="brandId"),
     city: str | None = None,
     min_price: float | None = Query(None, alias="minPrice", ge=0),
     max_price: float | None = Query(None, alias="maxPrice", ge=0),
+    featured: bool | None = None,
 ):
     query = visible_ads()
     if search:
         query = query.where(Classified.title.ilike(f"%{search[:200]}%"))
     if category_id:
         query = query.where(Classified.category_id.in_(await descendant_ids(db, category_id)))
+    if brand_id:
+        query = query.where(Classified.brand_id == brand_id)
+    if featured is not None:
+        # Lets the homepage rails ask for one short page each instead of every live ad.
+        is_featured = Classified.data.contains({"isFeatured": True})
+        query = query.where(is_featured if featured else ~is_featured)
     if city:
         query = query.where(Classified.city == city)
     if min_price is not None:
@@ -256,8 +264,15 @@ def ad_data(data: ClassifiedInput, flags, previous=None):
         "negotiable": price_type == "negotiable",
         "priceType": price_type,
         "condition": data.condition,
+        "model": data.model,
+        "ptaStatus": data.pta_status,
+        "ram": data.ram.replace(" ", ""),
         "moderationFlags": flags,
     }
+
+
+# Input fields kept in the ad's `data` rather than in their own columns.
+AD_DATA_FIELDS = {"negotiable", "price_type", "condition", "status", "model", "pta_status", "ram"}
 
 
 @router.post("/me/ads", status_code=201)
@@ -271,7 +286,7 @@ async def create_ad(data: ClassifiedInput, actor: Actor, db: DB):
         slug = f"{slug[:220]}-{secrets.token_hex(6)}"
         await advisory_lock(db, f"classified:slug:{slug}")
     row = Classified(
-        **data.model_dump(exclude={"negotiable", "price_type", "condition", "status", "slug"}),
+        **data.model_dump(exclude=AD_DATA_FIELDS | {"slug"}),
         slug=slug,
         seller_id=actor.id,
         status=status,
@@ -290,7 +305,7 @@ async def update_ad(id: str, data: ClassifiedInput, actor: Actor, db: DB):
     if row.seller_id != actor.id:
         fail(404, "Ad not found")
     fields, _, status, flags = await prepare_listing(db, actor, data, existing_images=row.images)
-    for key, value in data.model_dump(exclude={"negotiable", "price_type", "condition", "status"}).items():
+    for key, value in data.model_dump(exclude=AD_DATA_FIELDS).items():
         setattr(row, key, value)
     row.status, row.schema_snapshot = status, fields
     row.data = ad_data(data, flags, row.data)

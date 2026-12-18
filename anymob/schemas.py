@@ -180,6 +180,10 @@ class ClassifiedInput(Input):
     negotiable: bool = False
     price_type: Literal["fixed", "negotiable", "exchange_possible", "on_call"] | None = None
     condition: Literal["new", "used", "refurbished"] = "used"
+    # Device details asked of every phone and tablet ad, kept beside the category's own fields.
+    model: str = Field(default="", max_length=80)
+    pta_status: Literal["approved", "non_pta", "patched", "not_applicable"] = "not_applicable"
+    ram: str = Field(default="", max_length=10, pattern=r"^(\d{1,3} ?GB)?$")
 
 
 class CartLine(Input):

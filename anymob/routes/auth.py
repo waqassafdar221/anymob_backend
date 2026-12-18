@@ -4,6 +4,7 @@ from datetime import timedelta
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException, Request, Response
+from pydantic import Field
 from sqlalchemy import or_, select, update
 
 from anymob.common import DB, client_ip, config, digest, fail, record
@@ -12,6 +13,7 @@ from anymob.models import AuthSession, Challenge, Outbox, Shop, User
 from anymob.schemas import (
     ChallengeRequest,
     ChallengeVerify,
+    Input,
     Login,
     MFAResend,
     MFAVerify,
@@ -248,12 +250,29 @@ async def login(data: Login, request: Request, response: Response, db: DB):
     return await sign_in(db, user, response)
 
 
+ADMIN_EMAIL_CODE = "Admin accounts always confirm sign-in with a code sent to their email."
+
+
+def mfa_method(user) -> str | None:
+    """The second factor this account's sign-in actually requires."""
+    if user.role == "admin":
+        # Admin sign-in always stops for an emailed code (see sign_in and current_user).
+        return "email"
+    return "totp" if user.mfa_enabled else None
+
+
+async def account_view(db, user) -> dict:
+    """The signed-in member's own account, as /auth/me and profile edits return it."""
+    result = record(user)
+    result["mfaMethod"] = mfa_method(user)
+    if user.role == "admin":
+        result["permissions"] = (await config(db, "team"))["permissions"].get(user.admin_role, {})
+    return result
+
+
 @router.get("/me")
 async def me(actor: Actor, db: DB):
-    result = record(actor)
-    if actor.role == "admin":
-        result["permissions"] = (await config(db, "team"))["permissions"].get(actor.admin_role, {})
-    return result
+    return await account_view(db, actor)
 
 
 @router.post("/refresh")
@@ -354,8 +373,24 @@ async def verify_challenge(data: ChallengeVerify, request: Request, response: Re
     return await sign_in(db, user, response)
 
 
+async def authenticator_code(db, user, code: str):
+    """Checks a signed-in member's authenticator code.
+
+    A wrong code is a form error (422), not an expired session (401), so the
+    browser does not try to refresh the session and retry the same code.
+    """
+    try:
+        await verify_totp(db, user, code)
+    except HTTPException as error:
+        if error.status_code == 401:
+            fail(422, "That code is not correct or was already used. Enter the current code from your app.")
+        raise
+
+
 @router.post("/mfa/setup")
 async def setup_mfa(actor: Actor, db: DB):
+    if actor.role == "admin":
+        fail(409, ADMIN_EMAIL_CODE)
     if actor.mfa_enabled:
         fail(409, "MFA is already configured")
     secret = base64.b32encode(secrets.token_bytes(20)).decode()
@@ -369,9 +404,11 @@ async def setup_mfa(actor: Actor, db: DB):
 @router.post("/mfa/enable")
 async def enable_mfa(data: MFAVerify, actor: Actor, request: Request, db: DB):
     await throttle("mfa:" + actor.id, 5, 300)
+    if actor.role == "admin":
+        fail(409, ADMIN_EMAIL_CODE)
     if not actor.mfa_secret or actor.mfa_enabled:
         fail(409, "Start MFA setup first")
-    await verify_totp(db, actor, data.code)
+    await authenticator_code(db, actor, data.code)
     actor.mfa_enabled = True
     request.state.session.mfa_verified = True
     await db.execute(
@@ -380,6 +417,28 @@ async def enable_mfa(data: MFAVerify, actor: Actor, request: Request, db: DB):
         .values(revoked_at=now())
     )
     return {"enabled": True}
+
+
+class MFADisable(Input):
+    code: str = Field(pattern=r"^\d{6}$")
+    password: str = Field(min_length=1, max_length=128)
+
+
+@router.post("/mfa/disable")
+async def disable_mfa(data: MFADisable, actor: Actor, db: DB):
+    """Turns off authenticator sign-in; needs both the password and a current code."""
+    await throttle("mfa:" + actor.id, 5, 300)
+    if actor.role == "admin":
+        fail(409, ADMIN_EMAIL_CODE)
+    if not actor.mfa_enabled:
+        fail(409, "Two-step sign-in is not turned on")
+    if not verify_password(actor.password_hash, data.password):
+        fail(422, "Your password is not correct")
+    await authenticator_code(db, actor, data.code)
+    actor.mfa_enabled = False
+    actor.mfa_secret = None
+    actor.last_totp_step = 0
+    return {"enabled": False}
 
 
 @router.post("/mfa/verify")
