@@ -238,7 +238,8 @@ class Popup(Input):
         from datetime import date
 
         if self.image and not (
-            re.fullmatch(LOCAL_IMAGE, self.image) or (re.fullmatch(CATALOG_IMAGE, self.image) and ".." not in self.image)
+            re.fullmatch(LOCAL_IMAGE, self.image)
+            or (re.fullmatch(CATALOG_IMAGE, self.image) and ".." not in self.image)
         ):
             raise ValueError("Use an uploaded image for the popup")
         self.coupon_code = self.coupon_code.upper()
