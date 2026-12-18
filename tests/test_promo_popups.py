@@ -54,7 +54,9 @@ async def test_popup_settings_are_validated(client, market):
     ):
         response = await save(client, market, [bad])
         assert response.status_code == 422, bad
-    ok = await save(client, market, [popup(couponCode="welcome20", buttonLabel="Shop deals", buttonHref="/deals")])
+    ok = await save(
+        client, market, [popup(couponCode="welcome20", buttonLabel="Shop deals", buttonHref="/deals")]
+    )
     assert ok.status_code == 200, ok.text
     # Codes are stored upper-case, as coupons are.
     assert ok.json()["value"]["items"][0]["couponCode"] == "WELCOME20"
