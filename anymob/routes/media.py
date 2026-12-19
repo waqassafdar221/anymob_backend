@@ -1,3 +1,4 @@
+import logging
 from typing import Literal
 
 import boto3
@@ -15,7 +16,12 @@ from anymob.models import Conversation, Message, Outbox, Upload
 from anymob.schemas import Input
 from anymob.security import Actor, current_user, throttle
 
+logger = logging.getLogger("anymob.media")
 router = APIRouter(tags=["Media"])
+
+
+def upload_view(row: Upload):
+    return {**record(row), "url": "/api/v1/media/" + row.id if row.status == "ready" else None}
 
 
 def s3(public=False):
@@ -95,6 +101,19 @@ async def upload_content(id: str, request: Request, actor: Actor, db: DB):
     return {"ok": True}
 
 
+async def process_now(db, row: Upload) -> bool:
+    """Processes an upload within the completing request, so the response carries the finished media URL
+    and nothing else waits on it. False when it failed, leaving the upload to the outbox's retries."""
+    from anymob.worker import process_media
+
+    try:
+        await process_media(db, row.id)
+    except Exception:
+        logger.exception("Inline media processing failed: id=%s", row.id)
+        return False
+    return True
+
+
 @router.post("/uploads/{id}/complete")
 async def complete_upload(id: str, actor: Actor, db: DB):
     row = await get(db, Upload, id, lock=True)
@@ -102,8 +121,13 @@ async def complete_upload(id: str, actor: Actor, db: DB):
         fail(404, "Upload not found")
     if row.status == "pending":
         row.status = "processing"
-        db.add(Outbox(kind="media", payload={"uploadId": id}, event_key="media:" + id, available_at=now()))
-    return record(row)
+        # Without a worker (Vercel) the outbox is drained inside this request anyway, along with any other due
+        # events, and the response could not carry the result, so the browser would have to poll for it.
+        if not (settings().outbox_inline and await process_now(db, row)):
+            db.add(
+                Outbox(kind="media", payload={"uploadId": id}, event_key="media:" + id, available_at=now())
+            )
+    return upload_view(row)
 
 
 @router.get("/uploads/{id}")
@@ -111,7 +135,7 @@ async def upload_status(id: str, actor: Actor, db: DB):
     row = await get(db, Upload, id)
     if row.owner_id != actor.id:
         fail(404, "Upload not found")
-    return {**record(row), "url": "/api/v1/media/" + row.id if row.status == "ready" else None}
+    return upload_view(row)
 
 
 @router.get("/media/{id}")

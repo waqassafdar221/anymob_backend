@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from anymob.common import config, fail, get, record
 from anymob.db import now
 from anymob.models import Brand, Category, Classified, Product, Shop, Upload, User, Variant
+from anymob.schemas import MAX_AD_IMAGES
 
 
 def category_view(category):
@@ -233,6 +234,14 @@ def validate_attributes(fields, attrs, *, skip=()):
             fail(422, f"Invalid value for {field['label']}")
 
 
+def image_limits(rules):
+    """Photos allowed per listing under the catalog settings; an ad never gets more than MAX_AD_IMAGES."""
+    return {
+        "maxAdImages": min(rules["maxAdImages"], MAX_AD_IMAGES),
+        "maxProductImages": rules["maxProductImages"],
+    }
+
+
 async def validate_media(db, actor_id, urls, purpose="catalog"):
     # API-owned URLs only. No arbitrary URL fetches or client data URLs.
     for url in urls:
@@ -261,8 +270,9 @@ async def prepare_listing(db, actor, data, *, shop=None, existing_images=()):
     fields, variant_keys = await resolved_schema(db, category)
     validate_attributes(fields, data.attributes, skip=variant_keys if shop else ())
     rules = await config(db, "catalog")
-    if len(data.images) > rules["maxProductImages" if shop else "maxAdImages"]:
-        fail(422, "Too many images")
+    limit = image_limits(rules)["maxProductImages" if shop else "maxAdImages"]
+    if len(data.images) > limit:
+        fail(422, f"{'Products' if shop else 'Ads'} can have up to {limit} photos")
     # Images already on the listing were accepted before; only new ones must be the seller's uploads.
     await validate_media(db, actor.id, [url for url in data.images if url not in set(existing_images)])
     status = data.status

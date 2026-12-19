@@ -7,6 +7,9 @@ from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, mo
 
 from anymob.common import camel
 
+# Photos allowed on one classified ad. The admin's catalog setting can lower this, never raise it.
+MAX_AD_IMAGES = 10
+
 
 class Input(BaseModel):
     model_config = ConfigDict(
@@ -175,7 +178,7 @@ class ClassifiedInput(Input):
     price: Money
     city: Name
     attributes: dict[str, Any] = Field(default_factory=dict)
-    images: list[str] = Field(default_factory=list, max_length=20)
+    images: list[str] = Field(default_factory=list, max_length=MAX_AD_IMAGES)
     status: Literal["draft", "pending", "sold"] = "pending"
     negotiable: bool = False
     price_type: Literal["fixed", "negotiable", "exchange_possible", "on_call", "free"] | None = None

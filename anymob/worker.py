@@ -34,6 +34,27 @@ celery.conf.update(
 )
 
 
+# Stored images: at most this many pixels on the longest side, re-encoded as WebP at this quality.
+MAX_IMAGE_EDGE = 2048
+WEBP_QUALITY = 80
+
+
+def encode_image(raw: bytes) -> tuple[bytes, int, int]:
+    """Checks that an upload is a real image and re-encodes it as WebP: upright, shrunk to fit MAX_IMAGE_EDGE
+    and without metadata. Transparency is kept, so logos and icons do not get a black background. Raises
+    ValueError, OSError or DecompressionBombError for a file that is not a usable image."""
+    Image.MAX_IMAGE_PIXELS = 30_000_000
+    with Image.open(io.BytesIO(raw)) as source:
+        source.verify()
+    with Image.open(io.BytesIO(raw)) as source:
+        transparent = source.mode in ("RGBA", "LA", "PA") or "transparency" in source.info
+        image = ImageOps.exif_transpose(source).convert("RGBA" if transparent else "RGB")
+    image.thumbnail((MAX_IMAGE_EDGE, MAX_IMAGE_EDGE))
+    output = io.BytesIO()
+    image.save(output, "WEBP", quality=WEBP_QUALITY, method=4)
+    return output.getvalue(), image.width, image.height
+
+
 async def process_media(db, id):
     from anymob.routes.media import s3
 
@@ -55,16 +76,10 @@ async def process_media(db, id):
             # Private downloads use attachment disposition, never inline active content.
             extension = "pdf"
         else:
-            Image.MAX_IMAGE_PIXELS = 30_000_000
-            with Image.open(io.BytesIO(raw)) as source:
-                source.verify()
-            with Image.open(io.BytesIO(raw)) as source:
-                image = ImageOps.exif_transpose(source).convert("RGB")
-                image.thumbnail((2400, 2400))
-                output = io.BytesIO()
-                image.save(output, "WEBP", quality=88)
-                raw = output.getvalue()
-                upload.data = {"width": image.width, "height": image.height}
+            # In a thread: decoding and encoding take a CPU for a moment, and the API serves other requests
+            # from the same event loop meanwhile.
+            raw, width, height = await asyncio.to_thread(encode_image, raw)
+            upload.data = {"width": width, "height": height}
             content_type, extension = "image/webp", "webp"
     except (ValueError, OSError, Image.DecompressionBombError):
         upload.status = "rejected"

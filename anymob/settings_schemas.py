@@ -4,7 +4,7 @@ from typing import Literal
 from pydantic import EmailStr, Field, model_validator
 
 from anymob.defaults import DEFAULTS, EVENTS, PERMISSIONS, ROLES
-from anymob.schemas import Input, Money, Name, Rate
+from anymob.schemas import MAX_AD_IMAGES, Input, Money, Name, Rate
 
 
 class General(Input):
@@ -124,7 +124,7 @@ class Catalog(Input):
     review_under_days: int = Field(ge=0, le=365)
     ad_expiry_days: int = Field(ge=1, le=365)
     max_product_images: int = Field(ge=1, le=20)
-    max_ad_images: int = Field(ge=1, le=20)
+    max_ad_images: int = Field(ge=1, le=MAX_AD_IMAGES)
     banned_words: list[Name] = Field(max_length=100)
     price_warning_percent: int = Field(ge=1, le=99)
 

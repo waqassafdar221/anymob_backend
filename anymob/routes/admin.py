@@ -44,7 +44,14 @@ from anymob.schemas import Input, Name, Note, OrderTransition, Rate, ReturnActio
 from anymob.security import hash_password, permission, throttle
 from anymob.services.admin_orders import order_dossier, order_rows, return_view
 from anymob.services.admin_reports import AUDIT_TYPES
-from anymob.services.catalog import validate_media, product_views, shop_view, visible_products, visible_shops
+from anymob.services.catalog import (
+    image_limits,
+    product_views,
+    shop_view,
+    validate_media,
+    visible_products,
+    visible_shops,
+)
 from anymob.services.commerce import TRANSITIONS, notify, transition_order
 from anymob.settings_schemas import SETTINGS
 
@@ -101,6 +108,8 @@ async def public_settings(db: DB):
     commerce = await config(db, "commerce")
     return {
         **{key: await config(db, key) for key in ["general", "homepage", "maintenance"]},
+        # The posting forms show these limits, so they match what the API accepts.
+        "catalog": image_limits(await config(db, "catalog")),
         "popups": await live_popups(db),
         "commerce": {
             key: commerce[key]
