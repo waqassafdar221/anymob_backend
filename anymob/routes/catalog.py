@@ -237,10 +237,12 @@ async def reveal_ad_contact(id: str, actor: Actor, db: DB):
     row = await db.scalar(visible_ads().where(Classified.id == id).with_for_update(of=Classified))
     if not row:
         fail(404, "Ad not found")
+    if row.seller_id != actor.id and row.data.get("showPhone") is False:
+        fail(403, "This seller prefers to be contacted by chat")
     seller = await db.get(User, row.seller_id)
     if row.seller_id != actor.id:
         row.data = {**row.data, "inquiries": int(row.data.get("inquiries", 0)) + 1}
-    return {"phone": seller.phone}
+    return {"phone": row.data.get("contactPhone") or seller.phone}
 
 
 @router.get("/me/ads")
@@ -251,14 +253,19 @@ async def my_ads(actor: Actor, db: DB, page: Page):
         .where(Classified.seller_id == actor.id, Classified.status != "archived")
         .order_by(Classified.created_at.desc()),
         page,
-        ad_view,
+        lambda row: ad_view(row, private=True),
     )
 
 
 def ad_data(data: ClassifiedInput, flags, previous=None):
+    previous = previous or {}
     price_type = data.price_type or ("negotiable" if data.negotiable else "fixed")
     # Counters are owned by the platform, so an edit keeps them.
-    counters = {k: v for k, v in (previous or {}).items() if k in {"views", "favorites", "inquiries"}}
+    counters = {k: v for k, v in previous.items() if k in {"views", "favorites", "inquiries"}}
+
+    def kept(value, key, default):
+        return previous.get(key, default) if value is None else value
+
     return {
         **counters,
         "negotiable": price_type == "negotiable",
@@ -267,12 +274,26 @@ def ad_data(data: ClassifiedInput, flags, previous=None):
         "model": data.model,
         "ptaStatus": data.pta_status,
         "ram": data.ram.replace(" ", ""),
+        "contactPhone": kept(data.contact_phone, "contactPhone", ""),
+        "showPhone": kept(data.show_phone, "showPhone", True),
+        "area": kept(data.area, "area", ""),
         "moderationFlags": flags,
     }
 
 
 # Input fields kept in the ad's `data` rather than in their own columns.
-AD_DATA_FIELDS = {"negotiable", "price_type", "condition", "status", "model", "pta_status", "ram"}
+AD_DATA_FIELDS = {
+    "negotiable",
+    "price_type",
+    "condition",
+    "status",
+    "model",
+    "pta_status",
+    "ram",
+    "contact_phone",
+    "show_phone",
+    "area",
+}
 
 
 @router.post("/me/ads", status_code=201)
@@ -296,7 +317,7 @@ async def create_ad(data: ClassifiedInput, actor: Actor, db: DB):
     )
     db.add(row)
     await db.flush()
-    return ad_view(row)
+    return ad_view(row, private=True)
 
 
 @router.put("/me/ads/{id}")
@@ -309,7 +330,7 @@ async def update_ad(id: str, data: ClassifiedInput, actor: Actor, db: DB):
         setattr(row, key, value)
     row.status, row.schema_snapshot = status, fields
     row.data = ad_data(data, flags, row.data)
-    return ad_view(row)
+    return ad_view(row, private=True)
 
 
 @router.delete("/me/ads/{id}")

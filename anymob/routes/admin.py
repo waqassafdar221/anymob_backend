@@ -694,7 +694,7 @@ async def catalog_queue(
     )
     owner_ids = {shops[r.shop_id].owner_id if model is Product else r.seller_id for r in rows}
     owners = {u.id: u for u in (await db.scalars(select(User).where(User.id.in_(owner_ids)))).all()}
-    views = await product_views(db, rows) if model is Product else [ad_view(r) for r in rows]
+    views = await product_views(db, rows) if model is Product else [ad_view(r, private=True) for r in rows]
     items = []
     for row, view in zip(rows, views, strict=True):
         shop = shops.get(row.shop_id) if model is Product else None

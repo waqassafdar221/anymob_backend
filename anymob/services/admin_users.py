@@ -95,7 +95,7 @@ async def user_detail(db, user: User) -> dict:
     return {
         "user": (await user_rows(db, [user]))[0],
         "orders": await order_views(db, orders),
-        "ads": [ad_view(a) for a in ads],
+        "ads": [ad_view(a, private=True) for a in ads],
         "returns": [record(r) for r in returns],
         "reports": [record(r) for r in reports],
         "activity": [

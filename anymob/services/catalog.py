@@ -64,14 +64,19 @@ def shop_view(shop, *, public=False):
     }
 
 
-def ad_view(ad):
+def ad_view(ad, private=False):
+    """`private` views go to the seller and admins. Buyers never receive the ad's contact number in a
+    listing; they ask for it through POST /ads/{id}/contact, which honours `showPhone`."""
+    hidden = {"moderationFlags", "moderationNote"} | (set() if private else {"contactPhone"})
     return {
         "priceType": "negotiable" if ad.data.get("negotiable") else "fixed",
         "condition": "used",
         "views": 0,
         "favorites": 0,
         "inquiries": 0,
-        **{k: v for k, v in ad.data.items() if k not in {"moderationFlags", "moderationNote"}},
+        "showPhone": True,
+        "area": "",
+        **{k: v for k, v in ad.data.items() if k not in hidden},
         **record(ad, exclude={"schema_snapshot", "data"}),
     }
 

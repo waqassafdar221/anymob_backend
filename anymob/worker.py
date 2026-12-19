@@ -218,6 +218,38 @@ async def lifecycle():
             shop = await db.get(Shop, sub.shop_id)
             if shop.plan_id == sub.plan_id:
                 shop.plan_id = None
+    await remove_stale_uploads()
+
+
+async def remove_stale_uploads(limit=200):
+    """Deletes uploads that never finished or were rejected a day ago. Neither can ever be attached to a
+    listing, since only ready uploads have a media URL. A row whose file cannot be deleted is kept for
+    the next run."""
+    from anymob.routes.media import s3
+
+    cutoff = now() - timedelta(days=1)
+    async with Session.begin() as db:
+        rows = (
+            await db.scalars(
+                select(Upload)
+                .where(Upload.status.in_(["pending", "rejected"]), Upload.created_at < cutoff)
+                .order_by(Upload.created_at)
+                .limit(limit)
+                .with_for_update(skip_locked=True)
+            )
+        ).all()
+        if not rows:
+            return 0
+        client, bucket, removed = s3(), settings().s3_bucket, 0
+        for row in rows:
+            try:
+                await asyncio.to_thread(client.delete_object, Bucket=bucket, Key=row.object_key)
+            except Exception as exc:
+                logger.warning("Stale upload kept: id=%s error=%s", row.id, type(exc).__name__)
+                continue
+            await db.delete(row)
+            removed += 1
+    return removed
 
 
 async def run_and_dispose(function):

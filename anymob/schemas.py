@@ -178,12 +178,29 @@ class ClassifiedInput(Input):
     images: list[str] = Field(default_factory=list, max_length=20)
     status: Literal["draft", "pending", "sold"] = "pending"
     negotiable: bool = False
-    price_type: Literal["fixed", "negotiable", "exchange_possible", "on_call"] | None = None
+    price_type: Literal["fixed", "negotiable", "exchange_possible", "on_call", "free"] | None = None
     condition: Literal["new", "used", "refurbished"] = "used"
     # Device details asked of every phone and tablet ad, kept beside the category's own fields.
     model: str = Field(default="", max_length=80)
     pta_status: Literal["approved", "non_pta", "patched", "not_applicable"] = "not_applicable"
     ram: str = Field(default="", max_length=10, pattern=r"^(\d{1,3} ?GB)?$")
+    # How buyers reach the seller. Omitted (None) keeps the ad's current choice, because edits resend
+    # the public view of an ad, which never carries the contact number. A blank number means the
+    # seller's account number.
+    contact_phone: str | None = None
+    show_phone: bool | None = None
+    area: str | None = Field(default=None, max_length=120)
+
+    @field_validator("contact_phone")
+    @classmethod
+    def valid_contact_phone(cls, value):
+        return phone_number(value) if value else value
+
+    @model_validator(mode="after")
+    def free_items_cost_nothing(self):
+        if self.price_type == "free":
+            self.price = Decimal(0)
+        return self
 
 
 class CartLine(Input):
