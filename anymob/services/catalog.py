@@ -2,10 +2,49 @@ from datetime import timedelta
 
 from sqlalchemy import func, select
 
-from anymob.common import config, fail, get, record
+from anymob.common import advisory_lock, config, fail, get, record
 from anymob.db import now
-from anymob.models import Brand, Category, Classified, Product, Shop, Upload, User, Variant
+from anymob.models import Brand, Category, Classified, Product, Setting, Shop, Upload, User, Variant
 from anymob.schemas import MAX_AD_IMAGES
+
+# Featuring is an admin decision. Stores keep it in a column; listings in `data`.
+# The homepage's featured rails show only featured items, and its pins order them.
+
+
+def featured_product():
+    return Product.data.contains({"isFeatured": True})
+
+
+def featured_ad():
+    return Classified.data.contains({"isFeatured": True})
+
+
+async def unpin(db, field: str, id: str) -> None:
+    """Removes `id` from a homepage pin list (`pinnedStoreIds` or `pinnedProductIds`).
+
+    Takes the same lock as saving settings and bumps the version, so an admin
+    with the settings page open reloads instead of saving the stale pin back.
+    """
+    await advisory_lock(db, "settings:homepage")
+    row = await db.get(Setting, "homepage", with_for_update=True)
+    if row and id in row.value.get(field, []):
+        row.value = {**row.value, field: [pin for pin in row.value[field] if pin != id]}
+        row.version += 1
+
+
+async def end_featuring(db, row) -> None:
+    """Unfeatures a store, product or ad and drops its homepage pin.
+
+    Called when an admin unfeatures, rejects or removes it, so the homepage
+    never promotes something that is no longer featured.
+    """
+    if isinstance(row, Shop):
+        row.is_featured = False
+        await unpin(db, "pinnedStoreIds", row.id)
+    elif isinstance(row, (Product, Classified)):
+        row.data = {**row.data, "isFeatured": False}
+        if isinstance(row, Product):
+            await unpin(db, "pinnedProductIds", row.id)
 
 
 def category_view(category):

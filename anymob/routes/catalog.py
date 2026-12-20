@@ -15,6 +15,7 @@ from anymob.services.catalog import (
     ad_view,
     category_view,
     enrich_shop,
+    featured_ad,
     prepare_listing,
     product_view,
     product_views,
@@ -187,8 +188,7 @@ async def ads(
         query = query.where(Classified.brand_id == brand_id)
     if featured is not None:
         # Lets the homepage rails ask for one short page each instead of every live ad.
-        is_featured = Classified.data.contains({"isFeatured": True})
-        query = query.where(is_featured if featured else ~is_featured)
+        query = query.where(featured_ad() if featured else ~featured_ad())
     if city:
         query = query.where(Classified.city == city)
     if min_price is not None:

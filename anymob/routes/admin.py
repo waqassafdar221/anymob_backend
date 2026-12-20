@@ -45,6 +45,8 @@ from anymob.security import hash_password, permission, throttle
 from anymob.services.admin_orders import order_dossier, order_rows, return_view
 from anymob.services.admin_reports import AUDIT_TYPES
 from anymob.services.catalog import (
+    end_featuring,
+    featured_product,
     image_limits,
     product_views,
     shop_view,
@@ -126,16 +128,19 @@ async def public_settings(db: DB):
 
 @router.get("/homepage")
 async def homepage(db: DB):
+    """The featured rails: only what an admin featured, pinned items first, newest next."""
     cfg = await config(db, "homepage")
+    # Admin-curated, so small; the cap only guards the query.
     shops = (
         await db.scalars(
-            visible_shops()
-            .where(or_(Shop.is_featured.is_(True), Shop.id.in_(cfg["pinnedStoreIds"])))
-            .order_by(Shop.created_at.desc())
-            .limit(12)
+            visible_shops().where(Shop.is_featured.is_(True)).order_by(Shop.created_at.desc()).limit(100)
         )
     ).all()
-    products = (await db.scalars(visible_products().order_by(Product.created_at.desc()).limit(12))).all()
+    products = (
+        await db.scalars(
+            visible_products().where(featured_product()).order_by(Product.created_at.desc()).limit(100)
+        )
+    ).all()
 
     def pins(rows, ids):
         rank = {id: index for index, id in enumerate(ids)}
@@ -143,9 +148,11 @@ async def homepage(db: DB):
 
     return {
         "settings": cfg,
-        "shops": [shop_view(s) for s in pins(shops, cfg["pinnedStoreIds"])[: cfg["featuredStoreCount"]]],
+        "shops": [
+            shop_view(s, public=True) for s in pins(shops, cfg["pinnedStoreIds"])[: cfg["featuredStoreCount"]]
+        ],
         "products": await product_views(
-            db, pins(products, cfg["pinnedProductIds"])[: cfg["featuredProductCount"]]
+            db, pins(products, cfg["pinnedProductIds"])[: cfg["featuredProductCount"]], public=True
         ),
     }
 
@@ -187,12 +194,19 @@ async def save_settings(section: str, data: SettingInput, actor: SettingsAdmin, 
         new_uploads = {image for slide in parsed.slides for image in (slide.image, slide.mobile_image)
                        if image.startswith("/api/v1/media/") and image not in previous_images}
         await validate_media(db, actor.id, new_uploads)
+        # Pins only order the featured rails, so each must be featured as well as public.
         for id in parsed.pinned_store_ids:
-            if not await db.scalar(visible_shops().where(Shop.id == id)):
-                fail(422, "Pinned stores must be public")
+            if not await db.scalar(visible_shops().where(Shop.id == id, Shop.is_featured.is_(True))):
+                fail(
+                    422,
+                    "Pinned stores must be public and featured. Feature the store under Vendors, or remove the pin.",
+                )
         for id in parsed.pinned_product_ids:
-            if not await db.scalar(visible_products().where(Product.id == id)):
-                fail(422, "Pinned products must be public")
+            if not await db.scalar(visible_products().where(Product.id == id, featured_product())):
+                fail(
+                    422,
+                    "Pinned products must be public and featured. Feature the product under Moderation, or remove the pin.",
+                )
     if section == "popups":
         previous_images = {popup.get("image") for popup in (await config(db, "popups")).get("items", [])}
         await validate_media(
@@ -641,9 +655,12 @@ async def verify_vendor(id: str, data: VerificationAction, actor: StoresAdmin, r
         shop.is_suspended = data.action == "suspend"
     elif data.action == "delete":
         # Soft delete: the store leaves public view; orders, payouts and audit history remain.
-        shop.is_deleted, shop.is_featured = True, False
+        shop.is_deleted = True
+        await end_featuring(db, shop)
+    elif data.action == "unfeature":
+        await end_featuring(db, shop)
     else:
-        shop.is_featured = data.action == "feature"
+        shop.is_featured = True
     await audit(db, actor, request, "store." + data.action, shop, before=before, note=data.note)
     await notify(db, shop.owner_id, "Store review updated", data.note, "/vendor/store-settings")
     return record(shop)
@@ -750,7 +767,10 @@ async def feature_listing(
 ):
     row = await get(db, Product if kind == "products" else Classified, id, lock=True)
     before = record(row)
-    row.data = {**row.data, "isFeatured": data.featured}
+    if data.featured:
+        row.data = {**row.data, "isFeatured": True}
+    else:
+        await end_featuring(db, row)
     await audit(
         db, actor, request, "catalog.featured" if data.featured else "catalog.unfeatured", row, before=before
     )
@@ -772,6 +792,10 @@ async def moderate(
         fail(409, "Only submitted listings can be approved")
     row.status = data.status
     row.data = {**row.data, "moderationNote": data.note}
+    if data.status in {"rejected", "archived"}:
+        # A rejected or removed listing stops being featured; restoring it later
+        # leaves featuring to a fresh admin decision.
+        await end_featuring(db, row)
     await audit(db, actor, request, "catalog.moderated", row, before=before, note=data.note)
     if data.status in {"active", "rejected", "archived"}:
         # The seller hears about the decision on their listing.

@@ -21,6 +21,7 @@ from anymob.models import (
 from anymob.schemas import Input, Note
 from anymob.security import Actor, has_permission, permission, throttle
 from anymob.services.admin_reports import day_bounds, matches, report_detail, report_rows, report_stats
+from anymob.services.catalog import end_featuring
 from anymob.services.commerce import notify
 
 router = APIRouter(tags=["Reports"])
@@ -225,11 +226,13 @@ async def resolve_report(id: str, data: ResolveReport, actor: Moderator, request
         before = record(target)
         if row.target_type in {"product", "ad"}:
             target.status = "archived"
+            await end_featuring(db, target)
         elif row.target_type in {"review", "message"}:
             target.hidden = True
         else:
             # Soft delete: the store leaves public view; orders, payouts and audit history remain.
-            target.is_deleted, target.is_featured = True, False
+            target.is_deleted = True
+            await end_featuring(db, target)
         await audit(db, actor, request, "content.removed", target, before=before, note=note)
     elif action in {"suspend_user", "ban"}:
         owner = await get(db, User, owner_id, lock=True)
