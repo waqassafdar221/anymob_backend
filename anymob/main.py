@@ -16,6 +16,7 @@ from anymob.db import Session, engine
 from anymob.routes import (
     accounts,
     admin,
+    advertisements,
     analytics,
     auth,
     bulk,
@@ -147,6 +148,7 @@ for router in [
     media.router,
     analytics.router,
     traffic.router,
+    advertisements.router,
     serverless.router,
 ]:
     app.include_router(router, prefix="/api/v1")

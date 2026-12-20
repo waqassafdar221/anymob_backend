@@ -43,6 +43,7 @@ AUDIT_TYPES = {
     "payments": "transaction",
     "payouts": "payout",
     "settings": "settings",
+    "advertisements": "advertisement",
 }
 
 

@@ -21,7 +21,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from anymob.db import Base, Record
+from anymob.db import Base, Record, now
 
 MONEY = Numeric(16, 2)
 RATE = Numeric(7, 6)
@@ -558,6 +558,43 @@ class AnalyticsEvent(Record, Base):
     product_id: Mapped[str | None] = mapped_column(ForeignKey("products.id"), index=True)
     kind: Mapped[str] = mapped_column(String(30))
     visitor_hash: Mapped[str] = mapped_column(String(64))
+
+
+class Advertisement(Record, Base):
+    """A banner in one of the site's fixed ad slots (`anymob.routes.advertisements.SLOTS`). Image sizes are
+    copied from the processed uploads so pages can reserve the banner's exact space before it loads."""
+
+    __tablename__ = "advertisements"
+    name: Mapped[str] = mapped_column(String(120))
+    slot: Mapped[str] = mapped_column(String(40), index=True)
+    image: Mapped[str] = mapped_column(Text)
+    image_width: Mapped[int] = mapped_column(Integer)
+    image_height: Mapped[int] = mapped_column(Integer)
+    mobile_image: Mapped[str] = mapped_column(Text, default="")
+    mobile_width: Mapped[int | None] = mapped_column(Integer)
+    mobile_height: Mapped[int | None] = mapped_column(Integer)
+    href: Mapped[str] = mapped_column(Text)
+    alt: Mapped[str] = mapped_column(String(200), default="")
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    starts_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    __table_args__ = (
+        CheckConstraint("starts_at IS NULL OR ends_at IS NULL OR ends_at > starts_at", name="schedule"),
+        CheckConstraint("image_width > 0 AND image_height > 0", name="image_size"),
+    )
+
+
+class AdvertisementDailyStat(Base):
+    """Impressions and clicks per banner per Pakistan calendar day. Nothing identifies the visitor."""
+
+    __tablename__ = "advertisement_daily_stats"
+    advertisement_id: Mapped[str] = mapped_column(
+        ForeignKey("advertisements.id", ondelete="CASCADE"), primary_key=True
+    )
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    impressions: Mapped[int] = mapped_column(BigInteger, default=0)
+    clicks: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 # Explicit PostgreSQL indexes share the same names as the reviewed search migration.
