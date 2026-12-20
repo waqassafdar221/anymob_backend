@@ -107,3 +107,41 @@ async def test_public_ads_filter_by_featured(client, market):
     assert [item["id"] for item in only_featured["items"]] == [ids[0]]
     regular = (await client.get("/api/v1/ads", params={"featured": "false", "pageSize": 12})).json()
     assert sorted(item["id"] for item in regular["items"]) == sorted(ids[1:])
+
+
+@pytest.mark.asyncio
+async def test_ads_are_featured_only_by_an_admin_and_stay_in_latest(client, market):
+    headers = market["buyer"]["headers"]
+    payload = ad_payload(market, None)
+    created = (await client.post("/api/v1/me/ads", headers=headers, json=payload)).json()
+    assert not created.get("isFeatured")
+    others = [
+        (await client.post("/api/v1/me/ads", headers=headers, json=ad_payload(market, None))).json()["id"]
+        for _ in range(2)
+    ]
+    ids = [created["id"], *others]
+    async with Session.begin() as db:
+        await db.execute(update(Classified).where(Classified.id.in_(ids)).values(status="active"))
+    # Nothing is featured until an admin says so.
+    assert (await client.get("/api/v1/ads", params={"featured": "true"})).json()["items"] == []
+
+    featured = await client.post(
+        f"/api/v1/admin/catalog/ads/{created['id']}/feature",
+        headers=market["admin"]["headers"],
+        json={"featured": True},
+    )
+    assert featured.status_code == 200, featured.text
+    only_featured = (await client.get("/api/v1/ads", params={"featured": "true"})).json()
+    assert [item["id"] for item in only_featured["items"]] == [created["id"]]
+    # The latest rail asks without the filter, so the featured ad stays there with the rest.
+    latest = (await client.get("/api/v1/ads", params={"pageSize": 12})).json()
+    assert sorted(item["id"] for item in latest["items"]) == sorted(ids)
+
+    # A seller's edit keeps the admin's featuring (sellers cannot send `isFeatured` at all).
+    edited = await client.put(
+        f"/api/v1/me/ads/{created['id']}",
+        headers=headers,
+        json={**payload, "title": "Samsung Galaxy A15 128GB, mint"},
+    )
+    assert edited.status_code == 200, edited.text
+    assert edited.json()["isFeatured"] is True

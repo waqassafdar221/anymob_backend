@@ -260,8 +260,8 @@ async def my_ads(actor: Actor, db: DB, page: Page):
 def ad_data(data: ClassifiedInput, flags, previous=None):
     previous = previous or {}
     price_type = data.price_type or ("negotiable" if data.negotiable else "fixed")
-    # Counters are owned by the platform, so an edit keeps them.
-    counters = {k: v for k, v in previous.items() if k in {"views", "favorites", "inquiries"}}
+    # Counters and featuring are owned by the platform, so a seller's edit keeps them.
+    counters = {k: v for k, v in previous.items() if k in {"views", "favorites", "inquiries", "isFeatured"}}
 
     def kept(value, key, default):
         return previous.get(key, default) if value is None else value
