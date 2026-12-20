@@ -13,7 +13,7 @@ dependencies = [
   "pydantic-settings==2.12.0", "email-validator==2.3.0",
   "PyJWT==2.10.1", "argon2-cffi==25.1.0", "cryptography==46.0.3",
   "redis==7.1.0", "celery==5.6.2", "boto3==1.42.30",
-  "Pillow==12.1.0", "python-multipart==0.0.21", "httpx==0.28.1",
+  "Pillow==12.1.0", "python-multipart==0.0.21", "httpx==0.28.1", "sentry-sdk==3.1.0",
 ]
 
 [project.optional-dependencies]

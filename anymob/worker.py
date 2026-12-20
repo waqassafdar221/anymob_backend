@@ -15,8 +15,10 @@ from sqlalchemy import select, update
 from anymob.config import settings
 from anymob.db import Session, engine, now
 from anymob.models import AuditLog, Classified, Order, Outbox, Shop, Subscription, Upload, User
+from anymob.monitoring import init_sentry
 
 logger = logging.getLogger("anymob.worker")
+init_sentry()
 celery = Celery("anymob", broker=settings().redis_url, backend=settings().redis_url)
 celery.conf.update(
     task_serializer="json",

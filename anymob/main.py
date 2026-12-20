@@ -13,6 +13,7 @@ from starlette.exceptions import HTTPException
 from anymob import serverless
 from anymob.config import settings
 from anymob.db import Session, engine
+from anymob.monitoring import init_sentry
 from anymob.routes import (
     accounts,
     admin,
@@ -31,6 +32,7 @@ from anymob.routes import (
 )
 
 logger = logging.getLogger("anymob")
+init_sentry()
 
 
 @asynccontextmanager

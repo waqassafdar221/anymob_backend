@@ -45,6 +45,9 @@ class Settings(BaseSettings):
     # Deliver outbox events at the end of the request that queued them, for hosts without a Celery worker.
     outbox_inline: bool = False
     db_pool_size: int = Field(default=1, ge=1, le=20)
+    # Sentry error reporting, off while empty; traces this share of requests for performance data.
+    sentry_dsn: str = ""
+    sentry_traces_sample_rate: float = Field(default=0.1, ge=0, le=1)
     db_max_overflow: int = Field(default=0, ge=0, le=20)
 
     @field_validator("database_url")
