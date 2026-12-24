@@ -8,6 +8,7 @@ import smtplib
 from datetime import timedelta
 from email.message import EmailMessage
 
+import httpx
 from celery import Celery
 from PIL import Image, ImageOps
 from sqlalchemy import select, update
@@ -100,8 +101,30 @@ async def process_media(db, id):
     await asyncio.to_thread(client.delete_object, Bucket=cfg.s3_bucket, Key=old)
 
 
+def send_email_brevo(payload, event_key):
+    cfg = settings()
+    response = httpx.post(
+        cfg.brevo_api_url,
+        headers={"api-key": cfg.brevo_api_key, "accept": "application/json", "content-type": "application/json"},
+        json={
+            "sender": {"name": cfg.email_from_name, "email": cfg.email_from},
+            "to": [{"email": payload["to"]}],
+            "replyTo": {"email": cfg.email_reply_to},
+            "subject": payload["subject"],
+            "textContent": payload["body"],
+        },
+        timeout=15,
+    )
+    # Raises HTTPStatusError (no response body in the message) so the outbox retries with backoff.
+    response.raise_for_status()
+
+
 def send_email(payload, event_key):
     cfg = settings()
+    if cfg.brevo_api_key:
+        return send_email_brevo(payload, event_key)
+    if cfg.environment == "production":
+        raise RuntimeError("BREVO_API_KEY is not configured")
     message = EmailMessage()
     message["From"], message["To"], message["Subject"] = cfg.smtp_from, payload["to"], payload["subject"]
     message["Message-ID"] = f"<{hashlib.sha256(event_key.encode()).hexdigest()}@anymob>"

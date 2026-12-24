@@ -31,6 +31,13 @@ class Settings(BaseSettings):
     smtp_username: str = ""
     smtp_password: str = ""
     smtp_starttls: bool = False
+    # Brevo transactional email API. When BREVO_API_KEY is set, all email goes through it; the SMTP settings
+    # above are then only a local-development fallback (e.g. Mailpit) and are ignored.
+    brevo_api_key: str = ""
+    brevo_api_url: str = "https://api.brevo.com/v3/smtp/email"
+    email_from: str = "noreply@anymob.pk"
+    email_from_name: str = "AnyMob"
+    email_reply_to: str = "anymob.pk@gmail.com"
     sms_provider: Literal["disabled", "development"] = "disabled"
     payment_provider: Literal["disabled", "sandbox"] = "disabled"
     payment_webhook_secret: str = ""
