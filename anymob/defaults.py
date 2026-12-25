@@ -7,6 +7,8 @@ PERMISSIONS = [
     "process_payouts",
     "manage_finance",
     "edit_settings",
+    # Marketers and their referred vendors. Creating, moving and deleting also need Super Admin.
+    "manage_marketers",
 ]
 ROLES = {
     "super_admin": PERMISSIONS,

@@ -204,33 +204,37 @@ async def register(data: Register, request: Request, response: Response, db: DB)
 
         name = data.shop_name or f"{data.full_name}'s store"
         slug = re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "store"
-        db.add(
-            Shop(
-                owner_id=user.id,
-                name=name,
-                slug=slug + "-" + user.id[:8],
-                city=data.city,
-                data={
-                    "address": data.shop_address,
-                    "phone": data.phone,
-                    "paymentMethods": ["cod"],
-                    # The same defaults the store settings form starts from.
-                    "delivery": {
-                        "enabled": False,
-                        "fee": 0,
-                        "otherCityFee": 0,
-                        "freeAboveAmount": None,
-                        "cities": [],
-                        "allPakistan": False,
-                        "estimatedDays": {"ownCity": "1–2 days", "elsewhere": "3–5 days"},
-                        "defaultCourier": "TCS",
-                    },
-                    "pickup": {"enabled": True, "holdHours": 48, "instructions": ""},
-                    "policies": {"returnDays": 7, "returnText": "", "warrantyText": ""},
-                    "storeSections": [],
+        shop = Shop(
+            owner_id=user.id,
+            name=name,
+            slug=slug + "-" + user.id[:8],
+            city=data.city,
+            data={
+                "address": data.shop_address,
+                "phone": data.phone,
+                "paymentMethods": ["cod"],
+                # The same defaults the store settings form starts from.
+                "delivery": {
+                    "enabled": False,
+                    "fee": 0,
+                    "otherCityFee": 0,
+                    "freeAboveAmount": None,
+                    "cities": [],
+                    "allPakistan": False,
+                    "estimatedDays": {"ownCity": "1–2 days", "elsewhere": "3–5 days"},
+                    "defaultCourier": "TCS",
                 },
-            )
+                "pickup": {"enabled": True, "holdHours": 48, "instructions": ""},
+                "policies": {"returnDays": 7, "returnText": "", "warrantyText": ""},
+                "storeSections": [],
+            },
         )
+        db.add(shop)
+        await db.flush()
+        if data.referral_code:
+            from anymob.services.marketing import credit_signup
+
+            await credit_signup(db, user, shop, data.referral_code)
     if user.role == "vendor":
         await throttle("challenge:" + user.email, 3, 300)
         await queue_challenge(db, user.email, "login")

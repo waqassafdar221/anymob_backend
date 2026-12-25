@@ -483,6 +483,8 @@ async def edit_user(id: str, data: AdminUserInput, actor: UsersAdmin, request: R
     user = await get(db, User, id, lock=True)
     if user.role == "admin":
         fail(403, "Administrator accounts are managed under Settings → Team")
+    if user.role == "marketer":
+        fail(403, "Marketer accounts are managed under Marketing → Marketers")
     if await db.scalar(select(Shop.id).where(Shop.owner_id == id)) and data.role != "vendor":
         fail(422, "A store owner must keep the vendor role")
     phone, email = phone_number(data.phone), data.email.lower()
@@ -651,6 +653,10 @@ async def verify_vendor(id: str, data: VerificationAction, actor: StoresAdmin, r
         shop.verification_status = "verified" if data.action == "approve" else "rejected"
         # The vendor's verification page shows why a submission was turned down.
         shop.data = {**shop.data, "verificationNote": data.note if data.action == "reject" else ""}
+        if data.action == "approve":
+            from anymob.services.marketing import credit_approval
+
+            await credit_approval(db, shop)
     elif data.action in {"suspend", "reactivate"}:
         shop.is_suspended = data.action == "suspend"
     elif data.action == "delete":

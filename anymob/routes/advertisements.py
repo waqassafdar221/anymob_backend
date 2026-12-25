@@ -20,7 +20,7 @@ from pydantic import AwareDatetime, Field
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.dialects.postgresql import insert
 
-from anymob.common import DB, audit, client_ip, fail, get, record
+from anymob.common import BOTS, DB, audit, client_ip, fail, get, record
 from anymob.config import settings
 from anymob.db import now
 from anymob.models import Advertisement, AdvertisementDailyStat, Upload
@@ -34,7 +34,6 @@ AdsAdmin = Annotated[object, Depends(permission("edit_settings"))]
 PKT = ZoneInfo("Asia/Karachi")
 MEDIA_URL = re.compile(r"/api/v1/media/[a-zA-Z0-9-]+")
 UNSAFE_LINK = re.compile(r"[\\\s\x00-\x1f\x7f]")
-BOTS = re.compile(r"bot|crawler|spider|headless", re.I)
 
 # How far an image's shape may stray from its slot's. Pages show each banner at its own shape, uncropped.
 RATIO_TOLERANCE = 0.2

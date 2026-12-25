@@ -23,6 +23,7 @@ from anymob.routes import (
     bulk,
     catalog,
     finance,
+    marketing,
     media,
     orders,
     reports,
@@ -151,6 +152,7 @@ for router in [
     analytics.router,
     traffic.router,
     advertisements.router,
+    marketing.router,
     serverless.router,
 ]:
     app.include_router(router, prefix="/api/v1")

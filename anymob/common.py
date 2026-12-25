@@ -1,6 +1,7 @@
 import hashlib
 import hmac
 import json
+import re
 from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Annotated
@@ -14,6 +15,8 @@ from anymob.db import session
 from anymob.models import AuditLog, Setting, Shop
 
 DB = Annotated[AsyncSession, Depends(session)]
+# User agents left out of anonymous counts (banner views, referral link visits).
+BOTS = re.compile(r"bot|crawler|spider|headless", re.I)
 
 
 def fail(status: int, message: str):

@@ -44,7 +44,7 @@ class User(Record, Base):
     mfa_enabled: Mapped[bool] = mapped_column(Boolean, default=False)
     last_totp_step: Mapped[int] = mapped_column(Integer, default=0)
     __table_args__ = (
-        CheckConstraint("role IN ('user', 'vendor', 'admin')", name="role"),
+        CheckConstraint("role IN ('user', 'vendor', 'admin', 'marketer')", name="role"),
         CheckConstraint("status IN ('active', 'suspended', 'banned')", name="status"),
     )
 
@@ -595,6 +595,60 @@ class AdvertisementDailyStat(Base):
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     impressions: Mapped[int] = mapped_column(BigInteger, default=0)
     clicks: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class Marketer(Record, Base):
+    """A field marketer's place in the referral tree, which Super Admin builds.
+
+    `path` lists the marketer ids from the top of the tree down to and including this one
+    (`/rootId/…/ownId/`), so a marketer's team is every row whose path starts with theirs. `depth` is
+    the number of ids in it: 1 for a marketer with no upline."""
+
+    __tablename__ = "marketers"
+    user_id: Mapped[str] = mapped_column(ForeignKey("users.id"), unique=True)
+    code: Mapped[str] = mapped_column(String(16), unique=True)
+    parent_id: Mapped[str | None] = mapped_column(ForeignKey("marketers.id", ondelete="RESTRICT"), index=True)
+    path: Mapped[str] = mapped_column(Text)
+    depth: Mapped[int] = mapped_column(Integer, default=1)
+    # The referral link: while off, visits are not counted and signups are not credited.
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    monthly_target: Mapped[int | None] = mapped_column(Integer)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    created_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
+    __table_args__ = (
+        CheckConstraint("depth BETWEEN 1 AND 5", name="depth"),
+        CheckConstraint("parent_id IS NULL OR parent_id <> id", name="not_own_parent"),
+        CheckConstraint("monthly_target IS NULL OR monthly_target >= 0", name="target"),
+    )
+
+
+class VendorReferral(Record, Base):
+    """A vendor credited to a marketer, through their link or by an admin. One per vendor.
+
+    `upline` keeps the marketer's ancestors as they were when the vendor was credited, nearest first,
+    so moving marketers later never rewrites who was above them at the time."""
+
+    __tablename__ = "vendor_referrals"
+    vendor_id: Mapped[str] = mapped_column(ForeignKey("users.id"), unique=True)
+    shop_id: Mapped[str] = mapped_column(ForeignKey("shops.id"), unique=True)
+    marketer_id: Mapped[str] = mapped_column(ForeignKey("marketers.id", ondelete="RESTRICT"), index=True)
+    upline: Mapped[list] = mapped_column(JSONB, default=list)
+    code: Mapped[str] = mapped_column(String(16))
+    source: Mapped[str] = mapped_column(String(10), default="link")
+    # When an admin approved the store: the referral's conversion.
+    converted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attributed_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    __table_args__ = (CheckConstraint("source IN ('link', 'admin')", name="source"),)
+
+
+class MarketerDailyStat(Base):
+    """Referral link visits per marketer per Pakistan calendar day. Nothing identifies the visitor."""
+
+    __tablename__ = "marketer_daily_stats"
+    marketer_id: Mapped[str] = mapped_column(ForeignKey("marketers.id", ondelete="CASCADE"), primary_key=True)
+    day: Mapped[date] = mapped_column(Date, primary_key=True)
+    visits: Mapped[int] = mapped_column(BigInteger, default=0)
 
 
 # Explicit PostgreSQL indexes share the same names as the reviewed search migration.

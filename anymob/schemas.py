@@ -47,6 +47,8 @@ class Register(Input):
     role: Literal["user", "vendor"] = "user"
     shop_name: Name | None = None
     shop_address: str = Field(default="", max_length=500)
+    # A marketer's referral code; it only counts for vendor sign-ups, and an unknown one is ignored.
+    referral_code: str | None = Field(default=None, max_length=32)
     _phone = field_validator("phone")(phone_number)
 
 
