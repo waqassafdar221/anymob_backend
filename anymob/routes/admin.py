@@ -403,8 +403,8 @@ async def users(
                 User.phone.ilike(f"%{search[:30]}%"),
             )
         )
-    if status:
-        query = query.where(User.status == status)
+    # Deleted accounts live in the Archive, not in this list.
+    query = query.where(User.status == status) if status else query.where(User.status != "deleted")
     if role:
         query = query.where(User.role == role)
     result = await paginated(db, query.order_by(User.created_at.desc()), page)
@@ -568,7 +568,37 @@ async def user_status(id: str, data: UserStatus, actor: UsersAdmin, request: Req
     )
     if data.status != "active":
         await db.execute(update(AuthSession).where(AuthSession.user_id == id).values(revoked_at=now()))
+    if before["status"] == "deleted":
+        from anymob.services import archive
+
+        await archive.forget(db, "user", row.id)
     await audit(db, actor, request, "user.status_changed", row, before=before, note=data.note)
+    return record(row)
+
+
+class DeleteUser(Input):
+    reason: str = Field(min_length=3, max_length=2000)
+
+
+@router.post("/admin/users/{id}/delete")
+async def delete_user(id: str, data: DeleteUser, actor: UsersAdmin, request: Request, db: DB):
+    """Moves an account to the Archive: it can't sign in, and its listings and store leave the site."""
+    from anymob.services import archive
+
+    row = await get(db, User, id, lock=True)
+    if id == actor.id:
+        fail(409, "You cannot delete your own account")
+    if row.role == "admin":
+        fail(409, "Admin accounts are managed under Settings → Admin Team")
+    if row.role == "marketer":
+        fail(409, "Marketer accounts are managed under Marketing → Marketers")
+    if row.status == "deleted":
+        fail(409, "This account is already in the Archive")
+    before = record(row)
+    await archive.put(db, "user", row, actor=actor, by="admin", reason=data.reason)
+    row.status, row.suspended_until = "deleted", None
+    await db.execute(update(AuthSession).where(AuthSession.user_id == id).values(revoked_at=now()))
+    await audit(db, actor, request, "user.deleted", row, before=before, note=data.reason)
     return record(row)
 
 
@@ -665,6 +695,9 @@ async def verify_vendor(id: str, data: VerificationAction, actor: StoresAdmin, r
         shop.is_suspended = data.action == "suspend"
     elif data.action == "delete":
         # Soft delete: the store leaves public view; orders, payouts and audit history remain.
+        from anymob.services import archive
+
+        await archive.put(db, "vendor", shop, actor=actor, by="admin", reason=data.note)
         shop.is_deleted = True
         await end_featuring(db, shop)
     elif data.action == "unfeature":
@@ -802,6 +835,13 @@ async def moderate(
         fail(409, "Only submitted listings can be approved")
     row.status = data.status
     row.data = {**row.data, "moderationNote": data.note}
+    from anymob.services import archive
+
+    archive_kind = "product" if kind == "products" else "ad"
+    if data.status == "archived":
+        await archive.put(db, archive_kind, row, actor=actor, by="admin", reason=data.note, previous={"status": before["status"]})
+    elif before["status"] == "archived":
+        await archive.forget(db, archive_kind, row.id)
     if data.status in {"rejected", "archived"}:
         # A rejected or removed listing stops being featured; restoring it later
         # leaves featuring to a fresh admin decision.

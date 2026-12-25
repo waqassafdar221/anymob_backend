@@ -45,7 +45,8 @@ class User(Record, Base):
     last_totp_step: Mapped[int] = mapped_column(Integer, default=0)
     __table_args__ = (
         CheckConstraint("role IN ('user', 'vendor', 'admin', 'marketer')", name="role"),
-        CheckConstraint("status IN ('active', 'suspended', 'banned')", name="status"),
+        # `deleted`: in the admin Archive (see TrashEntry); restorable until an admin erases it.
+        CheckConstraint("status IN ('active', 'suspended', 'banned', 'deleted')", name="status"),
     )
 
 
@@ -649,6 +650,32 @@ class MarketerDailyStat(Base):
     marketer_id: Mapped[str] = mapped_column(ForeignKey("marketers.id", ondelete="CASCADE"), primary_key=True)
     day: Mapped[date] = mapped_column(Date, primary_key=True)
     visits: Mapped[int] = mapped_column(BigInteger, default=0)
+
+
+class TrashEntry(Record, Base):
+    """One soft-deleted item in the admin Archive.
+
+    The item itself stays where it was, marked deleted in its own way (a user's status, a store's
+    `is_deleted`, a listing's `archived` status, a hidden review or message). This registry lists
+    them in one place, remembers who deleted each and why, and keeps what restoring needs in
+    `previous`. `title`, `subtitle` and `image` are a snapshot taken at delete time."""
+
+    __tablename__ = "trash_entries"
+    kind: Mapped[str] = mapped_column(String(20))
+    target_id: Mapped[str] = mapped_column(String(36))
+    title: Mapped[str] = mapped_column(String(240), default="")
+    subtitle: Mapped[str] = mapped_column(String(240), default="")
+    image: Mapped[str] = mapped_column(Text, default="")
+    deleted_by: Mapped[str | None] = mapped_column(ForeignKey("users.id"))
+    deleted_by_role: Mapped[str] = mapped_column(String(10), default="admin")
+    reason: Mapped[str] = mapped_column(Text, default="")
+    previous: Mapped[dict] = mapped_column(JSONB, default=dict)
+    __table_args__ = (
+        UniqueConstraint("kind", "target_id", name="uq_trash_entries_kind_target_id"),
+        CheckConstraint("kind IN ('user', 'vendor', 'product', 'ad', 'review', 'message')", name="kind"),
+        CheckConstraint("deleted_by_role IN ('admin', 'owner', 'system')", name="deleted_by_role"),
+        Index("ix_trash_entries_kind_created_at", "kind", "created_at"),
+    )
 
 
 # Explicit PostgreSQL indexes share the same names as the reviewed search migration.

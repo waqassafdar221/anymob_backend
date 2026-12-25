@@ -19,6 +19,7 @@ from anymob.routes import (
     admin,
     advertisements,
     analytics,
+    archive,
     auth,
     bulk,
     catalog,
@@ -160,6 +161,7 @@ for router in [
     traffic.router,
     advertisements.router,
     marketing.router,
+    archive.router,
     maintenance.router,
     serverless.router,
 ]:

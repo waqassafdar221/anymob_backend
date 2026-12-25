@@ -338,6 +338,9 @@ async def delete_ad(id: str, actor: Actor, db: DB):
     row = await get(db, Classified, id, lock=True)
     if row.seller_id != actor.id:
         fail(404, "Ad not found")
+    from anymob.services import archive
+
+    await archive.put(db, "ad", row, actor=actor, by="owner")
     row.status = "archived"
     return {"id": id}
 
@@ -389,6 +392,9 @@ async def archive_product(id: str, actor: Actor, db: DB):
     row = await get(db, Product, id, lock=True)
     if row.shop_id != shop.id:
         fail(404, "Product not found")
+    from anymob.services import archive
+
+    await archive.put(db, "product", row, actor=actor, by="owner")
     row.status = "archived"
     return {"id": id}
 

@@ -223,7 +223,18 @@ async def resolve_report(id: str, data: ResolveReport, actor: Moderator, request
     # Every check happens before any write.
     target, owner_id = await target_owner(db, row.target_type, row.target_id)
     if action == "remove":
+        from anymob.services import archive
+
         before = record(target)
+        archive_kind = {
+            "product": "product",
+            "ad": "ad",
+            "review": "review",
+            "message": "message",
+            "shop": "vendor",
+        }.get(row.target_type)
+        if archive_kind:
+            await archive.put(db, archive_kind, target, actor=actor, by="admin", reason=note)
         if row.target_type in {"product", "ad"}:
             target.status = "archived"
             await end_featuring(db, target)

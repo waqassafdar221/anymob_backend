@@ -9,6 +9,8 @@ PERMISSIONS = [
     "edit_settings",
     # Marketers and their referred vendors. Creating, moving and deleting also need Super Admin.
     "manage_marketers",
+    # The Archive: view and restore deleted items. Erasing for good is Super Admin only.
+    "manage_archive",
 ]
 ROLES = {
     "super_admin": PERMISSIONS,

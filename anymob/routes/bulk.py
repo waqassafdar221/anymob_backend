@@ -149,9 +149,12 @@ async def bulk_product(data: BulkProduct, actor: Actor, request: Request, db: DB
         fail(404, "A selected product does not belong to this store")
     if data.action == "price" and data.amount is None or data.action == "stock" and data.stock is None:
         fail(422, "Enter the new value")
+    from anymob.services import archive
+
     for product in rows:
         before = record(product)
         if data.action == "archive":
+            await archive.put(db, "product", product, actor=actor, by="owner")
             product.status = "archived"
         elif data.action == "submit":
             # Validate the current schema before re-submission, including all variants.
@@ -187,6 +190,8 @@ async def bulk_product(data: BulkProduct, actor: Actor, request: Request, db: DB
                             stock_after=variant.stock,
                         )
                     )
+        if before["status"] == "archived" and product.status != "archived":
+            await archive.forget(db, "product", product.id)
         await audit(db, actor, request, "product.bulk_" + data.action, product, before=before)
     return {"count": len(rows)}
 
