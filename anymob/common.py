@@ -125,10 +125,15 @@ async def audit(db, actor, request: Request | None, action: str, obj, *, before=
     )
 
 
-def client_ip(request: Request) -> str:
+def from_proxy(request: Request) -> bool:
+    """Whether the request came through the site's own proxy, whose `x-anymob-*` headers are trusted."""
     secret = settings().proxy_secret
     supplied = request.headers.get("x-anymob-proxy-key", "")
-    if secret and supplied and hmac.compare_digest(supplied.encode(), secret.encode()):
+    return bool(secret and supplied and hmac.compare_digest(supplied.encode(), secret.encode()))
+
+
+def client_ip(request: Request) -> str:
+    if from_proxy(request):
         proxied = request.headers.get("x-anymob-client-ip", "").strip()
         if proxied:
             return proxied

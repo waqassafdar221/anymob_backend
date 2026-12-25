@@ -9,6 +9,7 @@ from sqlalchemy import (
     CheckConstraint,
     Date,
     DateTime,
+    Float,
     ForeignKey,
     Index,
     Integer,
@@ -543,6 +544,20 @@ class TrafficPageView(Record, Base):
     __tablename__ = "traffic_page_views"
     visitor_hash: Mapped[str] = mapped_column(String(64))
     path: Mapped[str] = mapped_column(String(500))
+    # Approximate location from the visitor's IP address (city level; the address is not kept).
+    country: Mapped[str | None] = mapped_column(String(2))
+    region: Mapped[str | None] = mapped_column(String(3))
+    city: Mapped[str | None] = mapped_column(String(100))
+    latitude: Mapped[float | None] = mapped_column(Float)
+    longitude: Mapped[float | None] = mapped_column(Float)
+    # The kind of device and software, read from the user agent.
+    device: Mapped[str | None] = mapped_column(String(10))
+    browser: Mapped[str | None] = mapped_column(String(30))
+    os: Mapped[str | None] = mapped_column(String(20))
+    # Set only on the page a visit starts on: "direct", a referring site's host, or a campaign tag.
+    source: Mapped[str | None] = mapped_column(String(100))
+    # Whether this browser had visited before today.
+    returning: Mapped[bool | None] = mapped_column(Boolean)
     __table_args__ = (Index("ix_traffic_day_visitor", "created_at", "visitor_hash"),)
 
 
