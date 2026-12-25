@@ -86,6 +86,10 @@ def decode_token(token: str, kind="access"):
 
 
 async def create_session(db, user, response, *, family=None, mfa=False):
+    if family is None:
+        from anymob.maintenance import refuse_non_admin_sign_in
+
+        await refuse_non_admin_sign_in(db, user)
     if user.role == "vendor" and not user.is_verified:
         fail(403, "Verify your email before signing in. Use the email code tab to receive a verification code.")
     refresh = secrets.token_urlsafe(48)

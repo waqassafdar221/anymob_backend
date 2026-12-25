@@ -10,7 +10,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from starlette.exceptions import HTTPException
 
-from anymob import serverless
+from anymob import maintenance, serverless
 from anymob.config import settings
 from anymob.db import Session, engine
 from anymob.monitoring import init_sentry
@@ -49,6 +49,8 @@ app = FastAPI(
     docs_url="/docs" if settings().environment != "production" else None,
     redoc_url=None,
 )
+# Innermost, so its refusals pass through CORS and get the request id and security headers.
+app.middleware("http")(maintenance.gate)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings().cors_origins,
@@ -85,6 +87,11 @@ async def http_error(request, exc):
         status_code=exc.status_code,
         headers=exc.headers,
     )
+
+
+@app.exception_handler(maintenance.MaintenanceOn)
+async def maintenance_on(request, exc):
+    return maintenance.refusal(exc.message, request)
 
 
 @app.exception_handler(RequestValidationError)
@@ -153,6 +160,7 @@ for router in [
     traffic.router,
     advertisements.router,
     marketing.router,
+    maintenance.router,
     serverless.router,
 ]:
     app.include_router(router, prefix="/api/v1")

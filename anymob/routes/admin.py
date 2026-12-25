@@ -226,6 +226,10 @@ async def save_settings(section: str, data: SettingInput, actor: SettingsAdmin, 
     row.value = json_value(parsed.model_dump(by_alias=True))
     db.add(row)
     await audit(db, actor, request, "settings.saved", row, before=before, note=section)
+    if section == "maintenance":
+        from anymob import maintenance
+
+        maintenance.remember(row.value)
     return record(row)
 
 

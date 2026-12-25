@@ -48,6 +48,10 @@ async def clean_database():
     async for key in client.scan_iter(match="limit:*"):
         await client.delete(key)
     await client.aclose()
+    # Each test starts with a fresh database, so the cached maintenance setting must go too.
+    from anymob import maintenance
+
+    maintenance.forget()
     yield
     await engine.dispose()
 

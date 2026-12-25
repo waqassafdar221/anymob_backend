@@ -166,6 +166,9 @@ async def sign_in(db, user, response):
         fail(403, "Verify your email before signing in. Use the email code tab to receive a verification code.")
     if user.role == "admin":
         return await admin_challenge(db, user)
+    from anymob.maintenance import refuse_non_admin_sign_in
+
+    await refuse_non_admin_sign_in(db, user)
     if user.mfa_enabled:
         auth = AuthSession(
             id=uid(),
