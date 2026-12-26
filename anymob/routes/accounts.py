@@ -176,7 +176,7 @@ class ShopSettings(Input):
 
 @router.get("/vendor/shop")
 async def vendor_shop(actor: Actor, db: DB):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     return {
         "shop": shop_view(shop),
         "payoutDestination": shop.payout_mask,
@@ -186,6 +186,15 @@ async def vendor_shop(actor: Actor, db: DB):
             "documents": shop.data.get("verificationDocuments", {}),
             "note": shop.data.get("verificationNote", ""),
         },
+        # A suspended owner keeps read-only access; their dashboard explains why.
+        "suspension": (
+            {
+                "reason": shop.data.get("suspension", {}).get("reason", ""),
+                "since": shop.data.get("suspension", {}).get("since"),
+            }
+            if shop.is_suspended
+            else None
+        ),
     }
 
 

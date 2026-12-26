@@ -340,7 +340,7 @@ async def questions(id: str, db: DB, page: Page):
 
 @router.get("/vendor/questions")
 async def vendor_questions(actor: Actor, db: DB, page: Page, unanswered: bool = False):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     query = select(Question, Product.name).join(Product, Product.id == Question.product_id)
     query = query.where(Product.shop_id == shop.id)
     if unanswered:

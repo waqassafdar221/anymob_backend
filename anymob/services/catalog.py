@@ -85,6 +85,8 @@ def shop_view(shop, *, public=False):
                 "verificationSubmittedAt",
                 "bankTransfer",
                 "verificationDraft",
+                # Moderation note; only the owner's /vendor/shop returns it, separately.
+                "suspension",
             }
         },
         # Internal ownership, billing and moderation state must never be part

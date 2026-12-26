@@ -94,7 +94,7 @@ async def vendor_traffic(actor: Actor, db: DB, start: str | None = None, end: st
         )
     except ValueError:
         fail(422, "Dates must use YYYY-MM-DD")
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     day = func.date(func.timezone("Asia/Karachi", AnalyticsEvent.created_at))
     rows = (
         await db.execute(
@@ -140,7 +140,7 @@ async def vendor_analytics(actor: Actor, db: DB, start: str | None = None, end: 
         )
     except ValueError:
         fail(422, "Dates must use YYYY-MM-DD")
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     duration = last - first
 
     async def period(begin, finish):

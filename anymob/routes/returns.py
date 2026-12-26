@@ -31,7 +31,7 @@ async def returns(actor: Actor, db: DB, page: Page):
 
 @router.get("/vendor/returns")
 async def vendor_returns(actor: Actor, db: DB, page: Page):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     return await paginated(
         db,
         select(ReturnRequest)
@@ -101,7 +101,7 @@ async def create_return(data: ReturnInput, actor: Actor, db: DB):
 async def return_detail(id: str, actor: Actor, db: DB):
     row = await get(db, ReturnRequest, id)
     if row.buyer_id != actor.id:
-        shop = await owned_shop(db, actor)
+        shop = await owned_shop(db, actor, allow_suspended=True)
         if shop.id != row.shop_id:
             fail(404, "Return not found")
     return return_view(row)

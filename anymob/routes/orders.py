@@ -127,7 +127,7 @@ async def buyer_cancel(id: str, data: Note, actor: Actor, db: DB):
 
 @router.get("/vendor/orders")
 async def vendor_orders(actor: Actor, db: DB, page: Page, status: str | None = None, search: str = ""):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     query = select(Order).where(Order.shop_id == shop.id)
     if status:
         query = query.where(Order.status == status)
@@ -140,7 +140,7 @@ async def vendor_orders(actor: Actor, db: DB, page: Page, status: str | None = N
 
 @router.get("/vendor/orders/{id}")
 async def vendor_order(id: str, actor: Actor, db: DB):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     order = await get(db, Order, id)
     if order.shop_id != shop.id:
         fail(404, "Order not found")

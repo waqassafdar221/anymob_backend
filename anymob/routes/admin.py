@@ -18,6 +18,7 @@ from anymob.common import (
     get,
     paginated,
     record,
+    set_suspension,
 )
 from anymob.config import settings
 from anymob.db import now
@@ -692,7 +693,8 @@ async def verify_vendor(id: str, data: VerificationAction, actor: StoresAdmin, r
 
             await credit_approval(db, shop)
     elif data.action in {"suspend", "reactivate"}:
-        shop.is_suspended = data.action == "suspend"
+        # The store stays visible to its owner (read-only) with this reason on their dashboard.
+        set_suspension(shop, data.action == "suspend", data.note)
     elif data.action == "delete":
         # Soft delete: the store leaves public view; orders, payouts and audit history remain.
         from anymob.services import archive

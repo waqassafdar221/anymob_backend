@@ -5,7 +5,7 @@ from fastapi import APIRouter, Depends, Query, Request
 from pydantic import Field
 from sqlalchemy import select, update
 
-from anymob.common import DB, advisory_lock, audit, fail, get, record
+from anymob.common import DB, advisory_lock, audit, fail, get, record, set_suspension
 from anymob.db import now
 from anymob.models import (
     AuthSession,
@@ -262,7 +262,7 @@ async def resolve_report(id: str, data: ResolveReport, actor: Moderator, request
     elif action == "suspend_store":
         shop = await get(db, Shop, current["target"]["shopId"], lock=True)
         before = record(shop)
-        shop.is_suspended = True
+        set_suspension(shop, True, note)
         await audit(db, actor, request, "store.suspend", shop, before=before, note=note)
     if action != "dismiss":
         await notify(

@@ -347,7 +347,7 @@ async def delete_ad(id: str, actor: Actor, db: DB):
 
 @router.get("/vendor/products")
 async def vendor_products(actor: Actor, db: DB, page: Page, status: str | None = None, search: str = ""):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     query = select(Product).where(Product.shop_id == shop.id)
     if status:
         query = query.where(Product.status == status)
@@ -360,7 +360,7 @@ async def vendor_products(actor: Actor, db: DB, page: Page, status: str | None =
 
 @router.get("/vendor/products/{id}")
 async def vendor_product(id: str, actor: Actor, db: DB):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     row = await get(db, Product, id)
     if row.shop_id != shop.id:
         fail(404, "Product not found")

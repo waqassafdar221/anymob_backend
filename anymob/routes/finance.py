@@ -57,7 +57,7 @@ async def packages(db: DB):
 
 @router.get("/vendor/earnings")
 async def vendor_earnings(actor: Actor, db: DB):
-    return await earnings(db, await owned_shop(db, actor))
+    return await earnings(db, await owned_shop(db, actor, allow_suspended=True))
 
 
 @router.post("/vendor/payouts", status_code=201)
@@ -68,7 +68,7 @@ async def payout_request(actor: Actor, db: DB):
 
 @router.get("/vendor/subscription")
 async def vendor_subscription(actor: Actor, db: DB):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     active = await db.scalar(
         select(Subscription)
         .where(Subscription.shop_id == shop.id, Subscription.status == "active")
@@ -88,7 +88,7 @@ async def vendor_subscription(actor: Actor, db: DB):
 
 @router.get("/vendor/purchases")
 async def vendor_purchases(actor: Actor, db: DB, page: Page):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     return await paginated(
         db,
         select(Payment)

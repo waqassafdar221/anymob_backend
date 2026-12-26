@@ -72,7 +72,7 @@ async def import_csv(data: CSVInput, actor: Actor, request: Request, db: DB):
 
 @router.get("/vendor/catalog-export")
 async def export_csv(actor: Actor, db: DB):
-    shop = await owned_shop(db, actor)
+    shop = await owned_shop(db, actor, allow_suspended=True)
     rows = (
         await db.execute(
             select(Product, Variant)

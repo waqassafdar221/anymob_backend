@@ -11,7 +11,7 @@ from sqlalchemy import func, select, text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from anymob.config import settings
-from anymob.db import session
+from anymob.db import now, session
 from anymob.models import AuditLog, Setting, Shop
 
 DB = Annotated[AsyncSession, Depends(session)]
@@ -89,7 +89,12 @@ async def get(db, model, id: str, *, lock=False):
     return obj
 
 
-async def owned_shop(db, actor, shop_id: str | None = None, *, lock=False):
+async def owned_shop(db, actor, shop_id: str | None = None, *, lock=False, allow_suspended=False):
+    """The vendor's own (not deleted) store.
+
+    A suspended store keeps read access (`allow_suspended=True` on GET routes) so its
+    owner still sees their dashboard, orders and earnings; every change is refused.
+    """
     query = select(Shop).where(Shop.owner_id == actor.id, Shop.is_deleted.is_(False))
     if shop_id:
         query = query.where(Shop.id == shop_id)
@@ -98,9 +103,21 @@ async def owned_shop(db, actor, shop_id: str | None = None, *, lock=False):
     )
     if not shop or actor.role != "vendor":
         fail(403, "Vendor access to this store is required")
-    if shop.is_suspended:
-        fail(403, "This store is suspended")
+    if shop.is_suspended and not allow_suspended:
+        fail(403, "This store is suspended. Contact AnyMob support to have it reactivated.")
     return shop
+
+
+def set_suspension(shop, suspended: bool, reason: str = ""):
+    """Suspends or reactivates a store, keeping the reason its owner's dashboard shows.
+
+    The reason is the same note the owner is already notified with; reactivating clears it.
+    """
+    shop.is_suspended = suspended
+    data = {key: value for key, value in (shop.data or {}).items() if key != "suspension"}
+    if suspended:
+        data["suspension"] = {"reason": reason.strip(), "since": now().isoformat()}
+    shop.data = data
 
 
 async def config(db, key: str):
