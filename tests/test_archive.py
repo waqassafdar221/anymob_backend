@@ -304,6 +304,34 @@ async def test_reviews_removed_through_reports_can_be_restored(client, market):
         assert (await db.get(Review, review_id)).hidden is False
 
 
+async def test_summary_has_this_weeks_figures_the_newest_of_each_kind_and_who_deleted(client, market):
+    async def summary():
+        response = await client.get("/api/v1/admin/archive/summary", headers=market["admin"]["headers"])
+        return response.json()
+
+    before = await summary()
+    old, recent, expired_old, expired_recent = [await live_ad(client, market, f"Phone {n}") for n in range(4)]
+    for ad_id in (old, recent):
+        await client.delete(f"/api/v1/me/ads/{ad_id}", headers=market["buyer"]["headers"])
+    month_ago = now() - timedelta(days=30)
+    async with Session.begin() as db:
+        await db.execute(update(TrashEntry).where(TrashEntry.target_id == old).values(created_at=month_ago))
+        for ad_id, days in ((expired_old, 20), (expired_recent, 2)):
+            await db.execute(
+                update(Classified)
+                .where(Classified.id == ad_id)
+                .values(status="expired", expires_at=now() - timedelta(days=days))
+            )
+    after = await summary()
+    assert after["deleted"]["ad"] == before["deleted"]["ad"] + 2
+    assert after["deletedThisWeek"] == before["deletedThisWeek"] + 1
+    assert after["byRole"]["owner"] == before["byRole"]["owner"] + 2
+    assert after["oldest"][:10] == month_ago.isoformat()[:10]
+    assert after["latest"]["ad"] > after["oldest"] and after["latest"]["user"] is None
+    assert after["expiredAds"] == before["expiredAds"] + 2
+    assert after["expiredThisWeek"] == before["expiredThisWeek"] + 1
+
+
 async def test_viewing_and_restoring_need_the_permission_and_erasing_needs_super_admin(client, market):
     ad_id = await live_ad(client, market)
     await client.delete(f"/api/v1/me/ads/{ad_id}", headers=market["buyer"]["headers"])

@@ -38,14 +38,44 @@ class RenewInput(Ids):
 @router.get("/admin/archive/summary")
 async def summary(actor: ArchiveAdmin, db: DB):
     await svc.heal(db)
-    counts = dict((await db.execute(select(TrashEntry.kind, func.count()).group_by(TrashEntry.kind))).all())
-    expired = await db.scalar(
-        select(func.count()).select_from(Classified).where(Classified.status == "expired")
+    week_ago = now() - timedelta(days=7)
+    rows = (
+        await db.execute(
+            select(
+                TrashEntry.kind,
+                func.count(),
+                func.max(TrashEntry.created_at),
+                func.min(TrashEntry.created_at),
+                func.count().filter(TrashEntry.created_at >= week_ago),
+            ).group_by(TrashEntry.kind)
+        )
+    ).all()
+    by_kind = {kind: (count, latest, oldest, recent) for kind, count, latest, oldest, recent in rows}
+    roles = dict(
+        (
+            await db.execute(
+                select(TrashEntry.deleted_by_role, func.count()).group_by(TrashEntry.deleted_by_role)
+            )
+        ).all()
     )
+    expired, expired_recent = (
+        await db.execute(
+            select(func.count(), func.count().filter(Classified.expires_at >= week_ago)).where(
+                Classified.status == "expired"
+            )
+        )
+    ).one()
+    oldest = min((row[2] for row in by_kind.values()), default=None)
     return {
-        "deleted": {kind: counts.get(kind, 0) for kind in svc.KINDS},
-        "deletedTotal": sum(counts.values()),
+        "deleted": {kind: by_kind.get(kind, (0,))[0] for kind in svc.KINDS},
+        "deletedTotal": sum(row[0] for row in by_kind.values()),
+        # The newest entry of each kind, for "latest 2 days ago"; null when there is none.
+        "latest": {kind: by_kind[kind][1].isoformat() if kind in by_kind else None for kind in svc.KINDS},
+        "deletedThisWeek": sum(row[3] for row in by_kind.values()),
+        "byRole": {role: roles.get(role, 0) for role in ("admin", "owner", "system")},
+        "oldest": oldest.isoformat() if oldest else None,
         "expiredAds": expired or 0,
+        "expiredThisWeek": expired_recent or 0,
         "canPurge": actor.admin_role == "super_admin",
     }
 
