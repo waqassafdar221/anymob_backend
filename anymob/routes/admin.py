@@ -169,6 +169,20 @@ async def all_settings(actor: SettingsAdmin, db: DB):
     }
 
 
+def settings_problem(exc: ValidationError, value: dict) -> str:
+    """The first problem as a sentence an admin can act on, naming the list item it is in. Pydantic's own
+    text is a multi-line dump that echoes the input, so it is never shown."""
+    error = exc.errors(include_url=False, include_input=False)[0]
+    message = error["msg"].removeprefix("Value error, ")
+    loc = error["loc"]
+    if len(loc) >= 2 and loc[0] == "items" and isinstance(loc[1], int):
+        items = value.get("items") if isinstance(value.get("items"), list) else []
+        item = items[loc[1]] if loc[1] < len(items) and isinstance(items[loc[1]], dict) else {}
+        title = str(item.get("title") or "").strip()[:60]
+        return f'"{title}": {message}' if title else f"Popup {loc[1] + 1}: {message}"
+    return message
+
+
 class SettingInput(Input):
     value: dict
     version: int = Field(ge=0)
@@ -184,7 +198,7 @@ async def save_settings(section: str, data: SettingInput, actor: SettingsAdmin, 
     try:
         parsed = SETTINGS[section].model_validate(data.value)
     except ValidationError as exc:
-        fail(422, str(exc))
+        fail(422, settings_problem(exc, data.value))
     row = await db.get(Setting, section)
     if data.version != (row.version if row else 0):
         fail(409, "Settings changed; reload before saving")

@@ -1,5 +1,6 @@
 import re
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import EmailStr, Field, model_validator
 
@@ -213,6 +214,19 @@ def local_link(href: str) -> bool:
     return href.startswith("/") and not href.startswith("//") and not re.search(r"[\\\s\x00-\x1f\x7f]", href)
 
 
+def web_link(href: str) -> bool:
+    """A page on this site, or a full http(s) address elsewhere: no credentials, spaces or control characters."""
+    if local_link(href):
+        return True
+    if re.search(r"[\\\s\x00-\x1f\x7f]", href) or not re.match(r"https?://", href, re.I):
+        return False
+    try:
+        parts = urlsplit(href)
+        return bool(parts.hostname) and "@" not in parts.netloc
+    except ValueError:
+        return False
+
+
 class Popup(Input):
     """A promotional popup on the public site: one shows per visit, the first eligible in list order."""
 
@@ -247,8 +261,10 @@ class Popup(Input):
             raise ValueError("Coupon codes use 2–40 letters, numbers, hyphens or underscores")
         if bool(self.button_label) != bool(self.button_href):
             raise ValueError("A popup button needs both a label and a link")
-        if self.button_href and not local_link(self.button_href):
-            raise ValueError("Popup buttons must link to a page on this site")
+        if self.button_href and not web_link(self.button_href):
+            raise ValueError(
+                "The button link must be a page on this site, such as /deals, or a full web address starting with https://"
+            )
         for value in (self.start_date, self.end_date):
             if value:
                 try:
