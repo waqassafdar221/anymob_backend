@@ -50,7 +50,8 @@ class UploadInput(Input):
 
 @router.post("/uploads", status_code=201)
 async def initiate_upload(data: UploadInput, actor: Actor, db: DB):
-    await throttle("upload:" + actor.id, 60, 3600)
+    limit = 240 if actor.role in {"vendor", "admin"} else 100
+    await throttle("upload:" + actor.id, limit, 3600)
     if data.purpose != "verification" and data.content_type == "application/pdf":
         fail(422, "Only verification documents may be PDF files")
     if data.purpose == "verification" and actor.role != "vendor":

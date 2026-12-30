@@ -181,17 +181,38 @@ def permission(name: str | None = None):
     return check
 
 
+def _retry_message(retry_after: int) -> str:
+    if retry_after >= 60:
+        minutes = (retry_after + 59) // 60
+        unit = "minute" if minutes == 1 else "minutes"
+        return f"Too many requests; try again in {minutes} {unit}"
+    unit = "second" if retry_after == 1 else "seconds"
+    return f"Too many requests; try again in {retry_after} {unit}"
+
+
 async def throttle(key: str, limit=10, seconds=60):
     client = Redis.from_url(settings().redis_url)
     try:
-        count = await client.eval(
-            "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; return n",
+        count, ttl = await client.eval(
+            "local n=redis.call('INCR',KEYS[1]); if n==1 then redis.call('EXPIRE',KEYS[1],ARGV[1]) end; "
+            "local t=redis.call('TTL',KEYS[1]); if t<0 then redis.call('EXPIRE',KEYS[1],ARGV[1]); t=tonumber(ARGV[1]) end; "
+            "return {n, t}",
             1,
             "limit:" + digest(key),
             seconds,
         )
         if count > limit:
-            fail(429, "Too many requests; try again later")
+            retry_after = max(1, int(ttl))
+            fail(
+                429,
+                _retry_message(retry_after),
+                headers={
+                    "Retry-After": str(retry_after),
+                    "X-RateLimit-Limit": str(limit),
+                    "X-RateLimit-Remaining": "0",
+                    "X-RateLimit-Reset": str(int(time.time()) + retry_after),
+                },
+            )
     except (RedisError, OSError):
         fail(503, "Rate-limit service unavailable")
     finally:

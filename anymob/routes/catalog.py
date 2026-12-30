@@ -298,7 +298,8 @@ AD_DATA_FIELDS = {
 
 @router.post("/me/ads", status_code=201)
 async def create_ad(data: ClassifiedInput, actor: Actor, db: DB):
-    await throttle("ad-create:" + actor.id, 20, 3600)
+    limit = 60 if actor.role in {"vendor", "admin"} else 20
+    await throttle("ad-create:" + actor.id, limit, 3600)
     fields, _, status, flags = await prepare_listing(db, actor, data)
     rules = await config(db, "catalog")
     slug = data.slug

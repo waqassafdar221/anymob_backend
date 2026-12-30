@@ -19,8 +19,8 @@ DB = Annotated[AsyncSession, Depends(session)]
 BOTS = re.compile(r"bot|crawler|spider|headless", re.I)
 
 
-def fail(status: int, message: str):
-    raise HTTPException(status, message)
+def fail(status: int, message: str, *, headers: dict[str, str] | None = None):
+    raise HTTPException(status, message, headers=headers)
 
 
 def money(value) -> Decimal:
